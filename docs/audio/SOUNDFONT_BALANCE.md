@@ -1,5 +1,40 @@
 # SoundFont: Spektrum und Pegelbalance
 
+## Kanalzüge für die Praxis-Wiedergabe
+
+Der Generator spielt in sämtlichen Stilen Yamaha Grand Piano (GM 0), Fingered
+Bass (33), Clean Guitar (27) und Standard Drums (0 auf Kanal 10). Alte
+Gitarren-Lesezeichen werden beim Abspielen ebenfalls als Clean Guitar
+kodiert. Die übrigen Klänge der SoundFont-Auswahl kommen in der Theorie oder
+im Repertoire zum Einsatz.
+
+| Instrument | EQ | Kompressor (Schwelle, Verhältnis, Attack, Release) | Raum-Send |
+|---|---|---|---|
+| Piano | Low-Shelf bei 140 Hz, −2,5 dB im Bandmix, −1 dB solo | −27 dBFS, 2:1, 4 ms, 120 ms | −22 dB |
+| Bass | Hochpass bei 28 Hz | −27 dBFS, 2,5:1, 20 ms, 150 ms | aus |
+| Gitarre | Hochpass bei 65 Hz | −30 dBFS, 1,5:1, 15 ms, 100 ms | −18 dB |
+| Drums | Hochpass bei 25 Hz | −25 dBFS, 1,5:1, 25 ms, 100 ms | −24 dB |
+
+Die vorhandenen Mixregler wirken nach EQ und Kompressor auf das trockene
+Signal und den Raum-Send. Die MIDI- und SoundFont-Pegel liefern den
+Eingangspegel. Ein gemeinsamer Stereo-Raum mit 0,7 s Ausklang und 12 ms
+Vorverzögerung führt in die Summe. Hochpass bei 180 Hz und Tiefpass bei 6 kHz
+begrenzen den Hallanteil. Der Summenkompressor bleibt für Band und Solo bei
+−25 dBFS, 1,5:1, 15 ms Attack und 150 ms Release. Der Browser-Einzähler wird
+hinter dem Summenkompressor und vor dem Ausgangsschutz zugemischt. MIDI Out
+und MIDI-Dateien verwenden weiterhin die MIDI-Controller der Partitur.
+
+Die Kalibrierung verwendet pro verfügbarer Kombination aus Stil und Stufe
+zwei reproduzierbare Ausschnitte. Die vier trockenen SoundFont-Spuren werden
+bei 24 kHz durch dieselben Web-Audio-Kanalzüge wie im Browser gerendert. Pro
+Ausschnitt werden alle 15 nicht leeren Spurgruppen im Bandmix und alle vier
+Solo-Spuren geprüft. Die Messung erfasst PCM-Spitzen und die stärkste
+5-ms-Pegelreduktion pro Kompressor im vollständigen Bandmix.
+
+```sh
+node scripts/calibrate-practice-mix.mjs /tmp/practice-mix.json
+```
+
 ## Praxis-Clean-Gitarre · 2026-10-13
 
 Vergleich für `#/practice/guitar/5/baroque/0x5EEC6550`, Stufe 5 Barock, Form ABSCABSCBO, Vierteltempo 114. Vollständiges Stück (151,58 s) plus drei Sekunden Ausklang, alle Mixerregler auf 100 %. Ausgangspunkt ist die Clean-Umstellung in Commit `212746d`. Die früheren Repertoiremessungen unten bleiben historische Messungen.

@@ -17,8 +17,12 @@ module.exports=async(browser,base)=>{
   await page.goto(base+'/#/practice/keys/5/doom/0x5EEC6550');
   await page.waitForSelector('#repertoire-piece[data-ready]');
   await page.uncheck('#rep-count');
+  const listen=page.locator('[data-transport=listen]');
+  await page.selectOption('#rep-arrangement','band');
+  await listen.click();
+  await page.waitForFunction(()=>AM.soundfont.engine.practice);
   await page.evaluate(()=>{
-    const {context,pianoShelf,masterCompressor,limiter}=AM.soundfont.engine;
+    const {context,practice,limiter}=AM.soundfont.engine;
     const rmsOf=node=>{
       const analyser=context.createAnalyser();
       node.connect(analyser);
@@ -28,47 +32,63 @@ module.exports=async(browser,base)=>{
         return Math.sqrt(samples.reduce((sum,x)=>sum+x*x,0)/samples.length);
       };
     };
-    window.pianoRms=rmsOf(pianoShelf);
-    window.masterRms=rmsOf(masterCompressor);
+    window.stripMeters=Object.fromEntries(Object.entries(practice.strips).map(([role,strip])=>[role,rmsOf(strip.output)]));
+    window.countInRms=rmsOf(practice.countIn);
+    window.masterRms=rmsOf(practice.masterCompressor);
+    window.practiceOutputRms=rmsOf(practice.output);
     window.outputRms=rmsOf(limiter);
   });
-  const listen=page.locator('[data-transport=listen]');
-  await page.selectOption('#rep-arrangement','band');
-  await listen.click();
-  await page.waitForFunction(()=>pianoRms()>.0001&&masterRms()>.0001&&outputRms()>.0001);
-  assert.equal(await page.evaluate(()=>AM.soundfont.engine.pianoShelf.gain.value),-2.5);
+  const roles=['keys','bass','guitar','drums'];
+  for(const role of roles)await page.waitForFunction(role=>stripMeters[role]()>.0001,role);
+  await page.waitForFunction(()=>masterRms()>.0001&&outputRms()>.0001);
+  assert.equal(await page.evaluate(()=>AM.soundfont.engine.practice.strips.keys.input.gain.value),-2.5);
+  await page.locator('[data-mix="6"]').evaluate(input=>{
+    input.value='0';
+    input.dispatchEvent(new Event('input'));
+  });
+  await page.waitForFunction(()=>stripMeters.guitar()<1e-7&&masterRms()>.0001);
+  assert.equal(await page.evaluate(()=>AM.soundfont.engine.synth.midiChannels[6].systemParameters.gain),1,
+    'the practice fader adjusts the output of the strip and leaves its calibrated input alone');
+  await page.locator('[data-mix="6"]').evaluate(input=>{
+    input.value='100';
+    input.dispatchEvent(new Event('input'));
+  });
   await page.selectOption('#rep-arrangement','solo');
   await page.waitForFunction(()=>outputRms()<1e-7);
+  await page.check('#rep-count');
+  await page.evaluate(()=>{attacks=[];});
   await listen.click();
-  await page.waitForFunction(()=>pianoRms()>.0001&&masterRms()>.0001&&outputRms()>.0001);
-  assert.equal(await page.evaluate(()=>AM.soundfont.engine.pianoShelf.gain.value),-1);
+  await page.waitForFunction(()=>countInRms()>.0001&&masterRms()<1e-7&&outputRms()>.0001&&
+    attacks.some(note=>note.channel===AM.soundfont.practiceCountChannel&&note.midiNote===37));
+  await page.waitForFunction(()=>stripMeters.keys()>.0001&&masterRms()>.0001&&outputRms()>.0001);
+  assert.equal(await page.evaluate(()=>AM.soundfont.engine.practice.strips.keys.input.gain.value),-1);
   await listen.click();
-  await page.waitForFunction(()=>outputRms()<1e-7);
+  await page.waitForFunction(()=>outputRms()<1e-7&&practiceOutputRms()<1e-7);
   await page.evaluate(()=>{
-    const {context,limiter}=AM.soundfont.engine;
+    const {context,practice}=AM.soundfont.engine;
     window.mixTestSignal=context.createConstantSource();
     mixTestSignal.offset.value=.01;
-    mixTestSignal.connect(limiter);
+    mixTestSignal.connect(practice.output);
     mixTestSignal.start();
   });
-  await page.waitForFunction(()=>outputRms()>.009);
+  await page.waitForFunction(()=>practiceOutputRms()>.009);
   await page.waitForTimeout(100);
-  const quietReference=await page.evaluate(()=>outputRms());
+  const quietReference=await page.evaluate(()=>practiceOutputRms());
   await page.evaluate(()=>{
     mixTestSignal.disconnect();
-    mixTestSignal.connect(AM.soundfont.engine.masterCompressor);
+    mixTestSignal.connect(AM.soundfont.engine.practice.masterCompressor);
   });
   await page.waitForTimeout(250);
-  const quietCompressed=await page.evaluate(()=>outputRms());
+  const quietCompressed=await page.evaluate(()=>practiceOutputRms());
   assert(Math.abs(20*Math.log10(quietCompressed/quietReference))<.25,'the practice master preserves quiet signals without makeup gain');
   await page.evaluate(()=>{mixTestSignal.offset.value=.15;});
   await page.waitForTimeout(250);
-  const loudCompressed=await page.evaluate(()=>outputRms());
+  const loudCompressed=await page.evaluate(()=>practiceOutputRms());
   assert(loudCompressed<quietReference*15*.9,'the practice master attenuates loud signals');
   await page.evaluate(()=>mixTestSignal.stop());
 
   await page.goto(base+'/#/piece/guitar/r1-4');await page.waitForSelector('#repertoire-piece[data-ready]');await page.uncheck('#rep-count');await page.locator('[data-transport=practice]').click();await page.waitForFunction(()=>AM.soundfont.engine?.synth.midiChannels[6].systemParameters.isMuted&&AM.soundfont.currentTime>.2);
-  await page.waitForFunction(()=>pianoRms()<1e-7&&masterRms()<1e-7&&outputRms()>.0001);
+  await page.waitForFunction(()=>stripMeters.keys()<1e-7&&masterRms()<1e-7&&outputRms()>.0001);
   assert.equal(await page.evaluate(()=>AM.soundfont.engine.synth.midiChannels[3].systemParameters.gain),1);assert(Math.abs(await page.evaluate(()=>AM.soundfont.engine.synth.midiChannels[9].systemParameters.gain)-10**(6/20))<1e-6,'calibrated drum gain survives MIDI controller initialization');await page.selectOption('#rep-guide','0.25');await page.waitForFunction(()=>AM.soundfont.engine.synth.midiChannels[6].systemParameters.gain===.25);assert.equal(await page.evaluate(()=>AM.soundfont.engine.synth.midiChannels[6].systemParameters.isMuted),false);
   await page.goto(base+'/#/piece/keys/r1-4');await page.waitForSelector('#repertoire-piece[data-ready]');await page.uncheck('#rep-count');await page.locator('[data-transport=practice]').click();await page.waitForFunction(()=>AM.soundfont.engine?.synth.midiChannels[3].systemParameters.isMuted&&AM.soundfont.currentTime>.2);assert.equal(await page.evaluate(()=>AM.soundfont.engine.synth.midiChannels[6].systemParameters.gain),1);await page.goto(base+'/#/theory');await page.waitForTimeout(200);assert(await page.evaluate(()=>AM.soundfont.engine.gain.gain.value===0));
   assert.deepEqual(errors,[]);

@@ -91,12 +91,14 @@ AM.repertoire = (() => {
         const count=controls.querySelector('#rep-count').checked?AM.music.meter(section.time).len/AM.music.meter(section.time).q:0,pulse=60*AM.music.meter(section.time).q/(piece.quarterTempo??piece.tempo*AM.music.meter(section.time).q),delay=count*pulse;
         const solo=source&&arrangement==='solo';
         const muteDrums=instrument==='drums'&&mode==='practice'&&guide===0;
-        const data=index==='all'&&!count&&!solo&&!muteDrums?bytes:AM.midi.excerpt(sequence,{from,to,countIn:count,pulse,...(solo?{channels:[AM.midi.channels[instrument]]}:{}),...(muteDrums?{muteChannels:[9]}:{})});
+        const useMIDI=controls.querySelector('#rep-output').value==='midi';
+        const countInChannel=source&&!useMIDI?AM.soundfont.practiceCountChannel:9;
+        const data=index==='all'&&!count&&!solo&&!muteDrums?bytes:AM.midi.excerpt(sequence,{from,to,countIn:count,pulse,countInChannel,...(solo?{channels:[AM.midi.channels[instrument]]}:{}),...(muteDrums?{muteChannels:[9]}:{})});
         const loop=controls.querySelector('#rep-loop').checked,rate=input.valueAsNumber/piece.tempo;
         button.dataset.playing='loading';button.textContent=t('stop');status.textContent=t('soundfontLoading');
         const finish=error=>{if(ticket!==run)return;clearInterval(timer);delete button.dataset.playing;button.textContent=t(mode);status.textContent=error?(t(error.message)||t('playError')):t('pieceFinished');target.querySelector('#rep-progress').value=error?0:to;};
         try {
-          if(controls.querySelector('#rep-output').value==='midi'){
+          if(useMIDI){
             if(!(solo?[AM.midi.channels[instrument],...(count?[9]:[])]:Object.values(AM.midi.channels)).every(ch=>AM.audio.portFor(ch))){status.innerHTML=`<a href="#/midi">${t('connectFirst')}</a>`;delete button.dataset.playing;button.textContent=t(mode);return;}
             external=new AM.MIDIFilePlayer(AM.midi.decode(data),{rate,loop,loopStart:delay,levels:effectiveLevels(),portFor:ch=>AM.audio.portFor(ch),onEnd:finish});external.play();
           }else await AM.soundfont.play(data,{rate,loop,loopStart:delay,levels:effectiveLevels(),practiceMix:source?arrangement:undefined,onEnd:finish});
