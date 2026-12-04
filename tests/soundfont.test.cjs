@@ -14,6 +14,16 @@ async function render({ch=3,program=0,note=60,velocity=80,off=1,seconds=4,change
 test('FluidR3 selection is intact, MIT licensed, and contains every used melodic/drum preset',async()=>{
  await ready;assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.sha256);assert.equal(bytes.length,manifest.bytes);assert.match(fs.readFileSync('assets/soundfont/LICENSE.txt','utf8'),/Permission is hereby granted/);assert.equal(manifest.license,'MIT');
  for(const p of JSON.parse(fs.readFileSync('data/repertoire.json')).pieces)for(const [role,program]of Object.entries(p.programs))assert(bank.presets.some(p=>p.program===program&&p.isGMGSDrum===(role==='drums')));
+ const {practicePresets}=await import('../js/practice-mix.mjs');
+ const {midi,practiceComposer}=require('./practice-fixture.cjs')();
+ for(const [role,preset] of Object.entries(practicePresets))assert(bank.presets.some(p=>p.program===preset.program&&p.isGMGSDrum===(role==='drums')));
+ const programs=Object.fromEntries(Object.entries(practicePresets).map(([role,preset])=>[midi.channels[role],preset.program]));
+ for(let level=0;level<=5;level++)for(const style of practiceComposer.availableStyles(level)){
+  const {bytes}=practiceComposer.generate(level,17,style);
+  const changes=midi.decode(bytes).events.filter(({data})=>data[0]>>4===12);
+  assert.equal(new Set(changes.map(({data})=>data[0]&15)).size,Object.keys(programs).length);
+  for(const {data} of changes)assert.equal(data[1],programs[data[0]&15],`calibrated program for level ${level} ${style}`);
+ }
  assert(bank.presets.some(p=>!p.isGMGSDrum&&p.program===28));assert.equal(bank.presets.length,11);
 });
 
