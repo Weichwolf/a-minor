@@ -99,7 +99,7 @@ AM.repertoire = (() => {
           if(controls.querySelector('#rep-output').value==='midi'){
             if(!(solo?[AM.midi.channels[instrument],...(count?[9]:[])]:Object.values(AM.midi.channels)).every(ch=>AM.audio.portFor(ch))){status.innerHTML=`<a href="#/midi">${t('connectFirst')}</a>`;delete button.dataset.playing;button.textContent=t(mode);return;}
             external=new AM.MIDIFilePlayer(AM.midi.decode(data),{rate,loop,loopStart:delay,levels:effectiveLevels(),portFor:ch=>AM.audio.portFor(ch),onEnd:finish});external.play();
-          }else await AM.soundfont.play(data,{rate,loop,loopStart:delay,levels:effectiveLevels(),onEnd:finish});
+          }else await AM.soundfont.play(data,{rate,loop,loopStart:delay,levels:effectiveLevels(),practiceMix:source?arrangement:undefined,onEnd:finish});
           if(ticket!==run)return;button.dataset.playing='playing';status.textContent=mode==='practice'?t('practice'):'';
           timer=setInterval(()=>{if(!target.isConnected){stopAll();return;}const position=Math.max(from,Math.min(to,from+(external?.currentTime??AM.soundfont.currentTime)-delay));target.querySelector('#rep-progress').value=position;target.querySelectorAll('.rep-section').forEach((el,i)=>el.classList.toggle('current',sections[i].playbackIndices.some(n=>position>=sequence.markers[n].t&&position<(sequence.markers[n+1]?.t??sequence.duration))));},100);
         }catch(error){if(ticket===run){stop();status.textContent=t(error.message)||t('soundfontLoadError');}}
