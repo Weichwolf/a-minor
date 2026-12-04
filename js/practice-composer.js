@@ -1,12 +1,10 @@
 AM.practiceComposer = (() => {
-  const M=AM.music,N=AM.notation,R=AM.practiceRhythm,T=AM.practiceMotifs,D=AM.practiceDesign,clone=x=>JSON.parse(JSON.stringify(x));
+  const M=AM.music,N=AM.notation,R=AM.practiceRhythm,T=AM.practiceMotifs,D=AM.practiceDesign,P=AM.practiceRecipes,clone=x=>JSON.parse(JSON.stringify(x));
   const profiles=AM.practiceCurriculum,styles=[...profiles[5].styles],instruments=['guitar','keys','bass','drums'];
   const availableStyles=grade=>profiles[grade]?.styles??[];
   const styleForGrade=(grade,style)=>availableStyles(grade).includes(style)?style:'rock';
   const styleGrade=style=>profiles.find(p=>p.styles.includes(style))?.grade;
   const voicingCache=new Map(),romans=['I','II','III','IV','V','VI','VII'];
-  const styleForms={rock:['ABA','ABAB','ABACAB'],doom:['ABA′','AABA','ABCA'],gothic:['ABA′','ABAB','ABACB'],progressive:['ABA′','ABCA′'],baroque:['AABB','ABA','ABACA'],lounge:['ABA','AABA','ABAC']};
-  const styleTextures={rock:['riff','melody','chords'],doom:['riff','melody','riff'],blues:['riff','melody','arpeggio'],gothic:['arpeggio','melody','chords'],progressive:['riff','melody','arpeggio'],baroque:['melody','arpeggio','melody'],lounge:['melody','arpeggio','chords']};
   function random(seed){let state=seed>>>0;return()=>{state+=0x6D2B79F5;let n=Math.imul(state^state>>>15,1|state);n^=n+Math.imul(n^n>>>7,61|n);return((n^n>>>14)>>>0)/4294967296;};}
   function settings(grade,seed,style='rock'){
     if(!Number.isInteger(grade)||grade<0||grade>5||!Number.isInteger(seed)||seed<0||seed>0xffffffff||!availableStyles(grade).includes(style))throw Error('Invalid practice settings');
@@ -27,29 +25,31 @@ AM.practiceComposer = (() => {
       if(role==='guitar'){const melodic=rng()<.5;choices=choices.filter(f=>melodicSkills.includes(f)===melodic);}
       return[role,pick(choices)];
     }));
-    const rhythmicFigure=['pulse','paired','space'][Math.floor(random((seed^0x51ed270b)>>>0)()*3)];
+    const recipe=P.select(style,seed),styleSalt=Math.imul(styles.indexOf(style)+1,0x9e3779b9);
+    const rhythmicFigure=['pulse','paired','space'][Math.floor(random((seed^styleSalt^0x51ed270b)>>>0)()*3)];
     const time=groove==='compound'?'12/8':groove!=='swing'&&style==='progressive'&&grade>=4&&rng()<.3?pick(['5/8','7/8']):'4/4',meter=M.meter(time),swing=groove==='swing'&&time==='4/4';
-    return{rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure};
+    return{rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe};
   }
   function generate(grade,seed,style='rock'){
-    const {rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure}=settings(grade,seed,style);
+    const {rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe}=settings(grade,seed,style);
     const blues=style==='blues',melodyIv=M.SCALES[scale].iv,motifPlan=T.plan(grade,seed,style),accent=motifPlan.accent;
     const tempoRange=D.tempoRange(grade,style,time,swing),quarterTempo=tempoRange[0]+Math.floor(rng()*(tempoRange[1]-tempoRange[0]+1)),tempo=Math.round(quarterTempo/meter.q*100)/100;
     const length=pick(profile.sectionLengths);
     const navigation=grade===5&&Object.values(roleFocus).includes('navigation')?(blues?'DC':pick(['DC','DS','Fine'])):null;
     const solo=grade===5&&Object.values(roleFocus).includes('soloReturn'),featured=pick(solo?instruments.filter(role=>roleFocus[role]==='soloReturn'):instruments);
     const splitForm=form=>form.match(/[ABCSO]′?/g);
-    const forms=blues?['ABC']:grade===0?(style==='doom'?['AB']:['ABA','ABA′']):grade===1?['ABA','ABA′']:styleForms[style];
+    const forms=grade===0&&recipe.beginnerForm?[recipe.beginnerForm]:grade<2?recipe.forms.slice(0,1):recipe.forms;
     let unit=solo?['A','B','S','A']:splitForm(pick(forms));
     if(navigation)unit=navigation==='DS'?(solo?['A','B','S','C']:['A','B','C']):(solo?['A','S','B']:['A','B']);
     if(blues)unit=['A','B',solo?'S':'C'];
-    const names=[...new Set([...unit,...(navigation!=='Fine'?['O']:[])])];
-    const bluesAnswer=blues&&accent&&grade>=2&&!navigation;
+    const ending=navigation?'O':(grade===0?recipe.beginnerEnding:undefined)??recipe.finalSection??'O';
+    const names=[...new Set([...unit,...(navigation!=='Fine'?[ending]:[])])];
+    const bluesAnswer=blues&&(accent||recipe.id==='quick-change-stops')&&grade>=2&&!navigation;
     if(bluesAnswer)names.splice(names.indexOf('O'),0,'B′');
     const sizes=Object.fromEntries(names.map(name=>[name,blues||name==='O'?4:length]));
     const shorten=name=>{for(const related of names)if(related.replace('′','')===name.replace('′',''))sizes[related]=4;};
     for(const name of [...names].reverse()){if(Object.values(sizes).reduce((n,v)=>n+v,0)<=24)break;shorten(name);}
-    const formOptions={grade,unit,sizes,navigation,blues,bluesAnswer,range:tempoRange,requested:quarterTempo,time};
+    const formOptions={grade,unit,sizes,navigation,blues,bluesAnswer,ending,range:tempoRange,requested:quarterTempo,time};
     // A long written phrase must also fit the grade at the slow end of the
     // style range. Keep source/variation lengths together when shortening.
     for(const name of [...names].reverse()){
@@ -58,35 +58,37 @@ AM.practiceComposer = (() => {
       if(sizes[name]===8)shorten(name);
     }
     let planned=D.form(formOptions),order=planned.order,repeatCount=planned.copies;
-    // Most pieces develop contrasting sections; occasional focused pieces retain one texture.
-    const contrasting=rng()<.85||blues||!!accent,sourceName=name=>name.replace('′',''),sectionPlans={},focusSections={};
+    const sourceName=name=>name.replace('′',''),sectionPlans={},focusSections={};
+    const arrangement=name=>recipe.sections[sourceName(name)==='A'?0:sourceName(name)==='B'?1:2];
     const focusTexture=role=>role==='guitar'?(/melodicRiff|fifthSixthLine/.test(roleFocus.guitar)?'riff':/Arpeggio/.test(roleFocus.guitar)?'arpeggio':/melodyReading|registerChanges|soloReturn/.test(roleFocus.guitar)?'melody':'chords'):
       /rightTriads|chordsWithBass|homorhythm|chordChanges|seventhVoicing/.test(roleFocus.keys)?'chords':'melody';
     for(const role of ['guitar','keys']){
-      const textures=styleTextures[style].map(texture=>grade===0&&texture==='arpeggio'?'riff':texture),wanted=focusTexture(role);
+      const playable=texture=>role==='guitar'&&texture==='chords'?'power':grade===0&&texture==='arpeggio'?'riff':texture;
+      const textures=recipe.sections.map(s=>playable(s[role])),wanted=playable(focusTexture(role));
       let slot=['A','B','C'].find((name,i)=>names.includes(name)&&textures[i]===wanted);
       if(role==='guitar'&&roleFocus.guitar==='registerChanges')slot='B';
       if(!slot)slot=names.includes('C')?'C':['gothic','baroque','lounge'].includes(style)?'B':'A';
-      if(blues&&wanted==='chords')slot='A';
+      if(blues&&['chords','power'].includes(wanted))slot='A';
       focusSections[role]=slot;
       for(const name of names){const source=sourceName(name),index=source==='B'?1:source==='C'?2:0;
-        const texture=!contrasting?wanted:source===slot?wanted:textures[index];
+        const texture=source===slot?wanted:textures[index];
         (sectionPlans[name]??={})[role]=texture;
       }
       // An inserted grade focus must not erase the contrast between A and B.
-      if(contrasting&&sectionPlans.A[role]===sectionPlans.B[role]){
+      if(sectionPlans.A[role]===sectionPlans.B[role]){
         const other=slot==='B'?'A':'B';sectionPlans[other][role]=wanted==='melody'?'riff':'melody';
       }
       for(const name of names)if(name.endsWith('′'))sectionPlans[name][role]=sectionPlans[sourceName(name)][role];
       if(sectionPlans.S)sectionPlans.S[role]=featured===role?'melody':featured===(role==='guitar'?'keys':'guitar')?(role==='guitar'?'rest':'chords'):'chords';
     }
-    for(const name of names){const source=sourceName(name),light=contrasting&&source==='B',build=contrasting&&source==='C';
-      Object.assign(sectionPlans[name],{bass:light?'support':'moving',drums:light?'lightGroove':build?'build':'riffGroove'});
+    for(const name of names){
+      const preset=arrangement(name);
+      Object.assign(sectionPlans[name],{bass:['pedal','space'].includes(preset.bass)?'support':'moving',
+        drums:['ride','cadence','continuo','toll'].includes(preset.kit)?'lightGroove':preset.kit==='build'?'build':'riffGroove'});
     }
     for(const [name,plan] of Object.entries(sectionPlans)){
       if(plan.guitar==='chords')plan.guitar='power';
-      const source=sourceName(name);
-      plan.lead=name==='S'?featured:source===focusSections.guitar?'guitar':source===focusSections.keys?'keys':source==='B'?'keys':'guitar';
+      plan.lead=name==='S'?featured:arrangement(name).lead;
     }
     const pitch=(degree,octave)=>M.scaleName(M.midi(root+octave)+iv[((degree%7)+7)%7]+Math.floor(degree/7)*12,root,harmonyScale);
     const spell=m=>M.scaleName(m,root,scale),pcAt=d=>M.pc(M.midi(pitch(d,2)));
@@ -104,28 +106,16 @@ AM.practiceComposer = (() => {
       return{degree,alteration,quality:q,pcs:intervals.map(i=>M.pc(rpc+i)),rootPc:rpc,root:rootName,chord:rootName+suffix,
         roman:prefix+(q==='m'||q==='°'?romans[degree].toLowerCase():romans[degree])+(q==='°'?'°':q==='+'?'+':'')+(seventh?(intervals[3]===11?'maj7':'7'):'')};
     }
-    // Original harmonic grammars: these are functional degree plans, not
-    // transcriptions of songs. Each piece keeps its selected plan on returns.
-    const harmonicPlans={
-      rock:[[0,0,3,0],[0,3,4,0],[0,0,6,0]],
-      doom:[[0,0,5,0],[0,5,6,0],[0,0,6,0]],
-      gothic:[[0,5,6,0],[0,3,4,0],[0,6,5,0]],
-      progressive:[[0,3,0,4],[0,6,3,0],[0,3,5,4]],
-      baroque:[[0,3,4,0],[0,1,4,0],[0,4,4,0]],
-      lounge:[[0,3,4,0],[0,1,4,0],[0,0,3,0]],
-      blues:[[0,0,0,0],[0,3,0,0],[0,0,0,0]]
-    };
-    const themeHarmony=pick(harmonicPlans[style]);
+    const themeHarmony=pick(recipe.themes);
     const cadenceDegree=style==='doom'?(scale==='phrygian'?1:6):style==='rock'&&seed%2===0?3:4;
     function progression(name,count){
       if(blues){
         const degrees=sourceName(name)==='A'?themeHarmony:sourceName(name)==='B'?[3,3,0,0]:name==='O'?[4,3,4,0]:[4,3,0,4];
         return degrees.map(d=>harmony(d));
       }
-      const base=themeHarmony,source=sourceName(name),answer=style==='baroque'||style==='lounge'?[3,1,4,0]:style==='gothic'?[5,3,6,4]:style==='doom'?[5,5,6,4]:[3,0,5,4];
+      const source=sourceName(name),plan=name==='O'?recipe.ending:source==='C'?recipe.bridge:source==='B'||source==='S'?recipe.answer:themeHarmony;
       return Array.from({length:count},(_,i)=>{
-        // Early contrasts share the progression; later bridges prepare the return harmonically.
-        let d=name==='O'?[3,4,cadenceDegree,0][i%4]:source==='C'?[5,3,1,4][i%4]:grade>=2&&(source==='B'||source==='S')?answer[i%4]:base[i%4];
+        let d=plan[i%4];
         // An eight-bar phrase has an open midpoint and a prepared answer,
         // rather than two identical four-bar harmonic loops.
         if(count===8&&i===3)d=cadenceDegree;
@@ -203,11 +193,22 @@ AM.practiceComposer = (() => {
     const singing=time==='4/4'?[rhythmicFigure==='space'?[{d:'h'},{d:'h'}]:rhythmicFigure==='paired'?pulsePattern('q'):[{d:'q'},{d:'q'},{d:'h'}],[{d:'h'},{d:'q'},{d:'q'}]]:
       meter.compound?[pulsePattern('q.'),[{d:'h.'},{d:'q.'},{d:'q.'}]]:
       [R.generate({shortest:'e',dotted:true},{rng,length:meter.len}),R.generate({shortest:'e',dotted:true},{rng,length:meter.len})];
-    const themeFor=(name,bar)=>T.contour(contour,{style,accent,section:sourceName(name),bar,variation:name.endsWith('′')});
+    function themeFor(name,bar){
+      const source=sourceName(name),theme=T.contour(contour,{style,accent,section:source,bar,variation:name.endsWith('′')});
+      if(recipe.motion==='pedal'&&source==='A')return theme.map((degree,i)=>i%2?degree:theme[0]);
+      if(recipe.motion==='rotate'&&bar%2)return [...theme.slice(3),...theme.slice(0,3)];
+      if(recipe.motion==='sequence'&&bar%4===2)return theme.map(degree=>Math.min(6,degree+1));
+      if(source==='B'&&recipe.motion==='descent')return [...theme.slice(4)].reverse().concat(theme.slice(0,4));
+      if(source==='B'&&['answer','call'].includes(recipe.motion))return [...theme.slice(4),...theme.slice(0,4).reverse()];
+      return theme;
+    }
     function partPattern(role,name,bar){
-      const texture=sectionPlans[name][role];
-      let pattern=!contrasting||sourceName(name)===focusSections[role]?motif[role][bar%2]:texture==='melody'?singing[bar%2]:
-        ['chords','power'].includes(texture)?(time==='4/4'?pulsePattern(style==='doom'?'h':'q'):singing[bar%2]):flowing;
+      const texture=sectionPlans[name][role],preset=arrangement(name),focused=sourceName(name)===focusSections[role];
+      let pattern=focused?motif[role][bar%2]:P.rhythm(['chords','power'].includes(texture)?preset.chords:preset.line,bar,meter,profile.rhythms[role]);
+      if(!focused&&recipe.motion==='call'&&texture==='melody'&&name!=='O'){
+        const cue=sectionPlans[name].lead===role?'call':'reply';
+        pattern=P.rhythm(cue,bar,meter,profile.rhythms[role]);
+      }
       if(accent&&sourceName(name)==='B'&&sourceName(name)!==focusSections[role]&&time==='4/4'){
         if(['doom','lounge','gothic','rock'].includes(style)&&texture==='melody')pattern=bar%2?[{d:'q'},{d:'q'},{d:'h'}]:[{d:'h'},{d:'h'}];
         if(style==='lounge'&&grade>=4&&bar%2===0)pattern=[{r:1,d:'e'},{d:'q.'},{d:'h'}];
@@ -226,9 +227,6 @@ AM.practiceComposer = (() => {
         const choices=time==='4/4'?[[{d:'h'},{d:'h'}],...singing]:meter.compound?[[{d:'h.'},{d:'h.'}],pulsePattern('q.')]:[R.held('C4',time).map(({d})=>({d})),flowing];
         pattern=choices.find(p=>JSON.stringify(p)!==JSON.stringify(pattern))??pattern;
       }
-      // Supporting melody lines breathe while the other part carries the
-      // section. The selected instrumental focus keeps its original cell.
-      if(sectionPlans[name].lead!==role&&sourceName(name)!==focusSections[role]&&texture==='melody'&&style!=='baroque')pattern=clone(singing[bar%2]);
       return clone(pattern);
     }
     function rhythm(role,variant=0){
@@ -337,13 +335,13 @@ AM.practiceComposer = (() => {
       let notes=melody?figure(h,name,bar,'keys',texture==='melody'?(grade===0?lowest(M.rootPc(root),60):70):60,texture):voiced(partPattern('keys',name,bar),h,current=>({p:keyVoicing(current,70)}));
       let bass;
       if(grade===0)bass=R.held('C3',time,true);
-      else if(grade===1&&/leftTriads|melodyOver/.test(focus)||grade>=3&&melody){
+      else if(grade===1&&melody&&/leftTriads|melodyOver/.test(focus)||grade>=3&&melody){
         const ps=keyVoicing(h,49),independent=grade>=4&&/independentHands|swingComping/.test(focus)&&sourceName(name)===focusSections.keys,pattern=grade===1||grade===3?(h.changes?R.pulse('h',2,ps):R.held(ps,time)):independent?R.generate({...profile.rhythms.keys,shortest:swing?'e':profile.rhythms.keys.shortest,triplets:false},{rng,length:meter.len,restChance:.2,required:swing?'e':'s'}):partPattern('keys',name,bar);bass=voiced(pattern,h,current=>({p:keyVoicing(current,49)}));
       }else{
         const bm=lowest(h.rootPc,36),pattern=grade===1?(h.changes?R.pulse('h',2,spell(bm)):R.held(spell(bm),time)):partPattern('keys',name,bar);
         bass=voiced(pattern,h,(current,i)=>({p:spellChord(lowest(current.rootPc,36)+(grade>=2&&i%2?7:0),current)}));
       }
-      if(focus==='handDialogue'&&(!contrasting||sourceName(name)===focusSections.keys)){
+      if(focus==='handDialogue'&&sourceName(name)===focusSections.keys){
         const leftTurn=bar%2===1;
         if(leftTurn){bass=line(h,name,bar,'keys',49);notes=R.held('C4',time,true);}
         else{notes=line(h,name,bar,'keys',70);bass=R.held('C3',time,true);}
@@ -364,7 +362,7 @@ AM.practiceComposer = (() => {
         const right=notes.filter(n=>!n.r&&typeof n.p==='string'),rising=right.length>1&&M.midi(right.at(-1).p)>M.midi(right[0].p);
         bass=voiced(pulsePattern('e'),h,(current,i)=>{
           const tones=keyVoicing(current,49);
-          if(accent&&style==='baroque'&&sourceName(name)!==focusSections.keys)tones.sort((a,b)=>(rising?-1:1)*(M.midi(a)-M.midi(b)));
+          if(recipe.id==='answered-invention'&&sourceName(name)!==focusSections.keys)tones.sort((a,b)=>(rising?-1:1)*(M.midi(a)-M.midi(b)));
           return{p:tones[i%3]};
         });
       }
@@ -381,15 +379,17 @@ AM.practiceComposer = (() => {
       return{notes,bass,...(inner?{inner}:{})};
     }
     function bassPart(h,name,bar,nextHarmony){
-      const focus=roleFocus.bass,support=sectionPlans[name].bass==='support'&&name!=='S';
-      let pattern=support?clone(meter.compound?pulsePattern('q.'):meter.d===8?singing[bar%2]:pulsePattern('q')):clone(motif.bass[bar%2]);
-      if(accent&&support&&['doom','lounge'].includes(style)&&focus!=='rootQuarters')pattern=R.held('C2',time).map(({d,tie})=>({d,...(tie?{tie}:{})}));
+      const focus=roleFocus.bass,focused=sourceName(name)==='A'&&bar%4<2||name==='S'&&featured==='bass';
+      const cell=arrangement(name).bass,support=!focused&&sectionPlans[name].bass==='support';
+      const pattern=focused||focus==='rootQuarters'?clone(motif.bass[bar%2]):P.rhythm(cell,bar,meter,profile.rhythms.bass);
+      let last=previousBass;
       return voiced(pattern,h,(current,i,n,at)=>{
         let bm=lowest(current.rootPc,28);
         if(accent&&style==='lounge'&&support&&focus!=='registerChanges'&&previousBass!==null){const roots=[bm,bm+12].filter(m=>m<=47&&M.position(m,{tuning:M.BASS_TUNING,maxFret:profile.maxFret}));bm=roots.sort((a,b)=>Math.abs(a-previousBass)-Math.abs(b-previousBass))[0]??bm;}
         const third=M.pc(current.pcs[1]-current.rootPc),fifth=M.pc(current.pcs[2]-current.rootPc);
         const scaleSteps=Array.from({length:13},(_,d)=>d).filter(d=>M.scalePcs(root,scale).includes(M.pc(bm+d)));
         let interval=support?0:focus==='octaveBass'&&i%2?12:focus==='fifthBass'?[0,fifth,0,fifth][i%4]:focus==='arpeggioBass'?[0,third,fifth,12,fifth,third,fifth,0][i%8]:focus==='walkingBass'?[0,third,fifth,0][i%4]:/scaleBass|movingBass/.test(focus)?scaleSteps[[0,1,2,3,4,3,2,1][i%8]%scaleSteps.length]:0;
+        if(!focused&&grade>=2&&cell==='walk'&&!/root|eighthBass/.test(focus))interval=[0,third,fifth,third][i%4];
         if(!support&&/scaleBass|movingBass/.test(focus)&&(at===0||at===2))interval=at===0?0:fifth;
         if(!support&&i===pattern.length-1&&nextHarmony){
           const nextRoot=lowest(nextHarmony.rootPc,28),below=bm+fifth-12;
@@ -406,7 +406,11 @@ AM.practiceComposer = (() => {
         if(name==='S'&&featured==='bass')interval=[0,7,12,10,7,M.pc(current.pcs[1]-current.rootPc),2,0][i%8];
         if(focus==='registerChanges'&&name==='B')interval+=12;
         let midi=bm+interval;while(midi>61)midi-=12;const pos=M.position(midi,{tuning:M.BASS_TUNING,maxFret:profile.maxFret});if(!pos){midi-=12;}
-        const final=M.position(midi,{tuning:M.BASS_TUNING,maxFret:profile.maxFret});if(!final)throw Error('Unplayable bass');return{...n,p:spellChord(midi,current),s:final.s,...(i===0?{accent:1}:{})};
+        if(last!==null&&Math.abs(last-midi)>12){
+          const near=midi+(last>midi?12:-12);
+          if(M.position(near,{tuning:M.BASS_TUNING,maxFret:profile.maxFret}))midi=near;
+        }
+        const final=M.position(midi,{tuning:M.BASS_TUNING,maxFret:profile.maxFret});if(!final)throw Error('Unplayable bass');last=midi;return{...n,p:spellChord(midi,current),s:final.s,...(i===0?{accent:1}:{})};
       });
     }
     function riffBass(guitar,name,bar){
@@ -423,11 +427,13 @@ AM.practiceComposer = (() => {
     }
     function phraseExpression(part,role,name,bar){
       const shape=[0,3,5,2,0,-2,-4,-6],light=sourceName(name)==='B',base=(sectionPlans[name].lead===role?82:66)-(light?(style==='doom'?10:4):0);
+      const clipped=grade>=2&&sourceName(name)!==focusSections[role]&&['stops','punch'].includes(arrangement(name).chords);
       let at=0,groupAt=0;const strong=meter.groups.map(g=>{const t=groupAt;groupAt+=g*4/meter.d;return t;});
       for(const [i,n] of part.notes.entries()){
         if(!n.r){
           if(style==='progressive'&&grade>=4&&meter.d===8&&strong.some(t=>Math.abs(t-at)<1e-9))n.accent=1;
           if(n.velocity===undefined)n.velocity=base+shape[(i+bar%2*2)%shape.length]+(n.accent?8:0);
+          if(clipped&&Array.isArray(n.p)&&n.d==='q'&&part.notes[i+1]?.r)n.staccato=1;
         }
         at+=N.dur(n.d);
       }
@@ -435,8 +441,8 @@ AM.practiceComposer = (() => {
     const grooveCache=new Map();
     function drumsPart(name,bar,bassLine){
       const focus=roleFocus.drums,fillFocus=/Fill|Sixteenths/.test(focus),boundary=bar===sizes[name]-1,
-        fill=boundary&&(sourceName(name)===(fillFocus?'A':'B')||grade>=2&&sourceName(name)==='C')||name==='S'&&featured==='drums'&&bar%2===1,light=sectionPlans[name].drums==='lightGroove',build=sectionPlans[name].drums==='build',hat=grade<2||light?'q':'e';
-      const cacheKey=name+':'+(fill?'fill':bar===0?'entry':bar%2),finish=part=>{grooveCache.set(cacheKey,clone(part));return part;};
+        fill=boundary&&(sourceName(name)===(fillFocus?'A':'B')||grade>=2&&sourceName(name)==='C')||name==='S'&&featured==='drums'&&bar%2===1;
+      const cacheKey=name+':'+(fill?'fill':bar===0?'entry':bar%4),finish=part=>{grooveCache.set(cacheKey,clone(part));return part;};
       if(grooveCache.has(cacheKey))return clone(grooveCache.get(cacheKey));
       if(focus==='stops'&&bar%4===2){
         // A shared quarter-rest before the fill is an actual ensemble break
@@ -455,28 +461,31 @@ AM.practiceComposer = (() => {
         let at=0;const bass=[...opening.map(n=>{const t=at;at+=N.dur(n.d);return{...n,p:style==='doom'?(Math.floor(t)===2?'D2':'C2'):Math.floor(t)%2?'D2':'C2',velocity:78};}),...R.generate({shortest:'e',dotted:grade>=4},{rng,length:fillBeats}).map(n=>({r:1,d:n.d}))];
         return finish({notes,bass,fillBeats});
       }
-      const hatDur=meter.compound?'e':meter.d===8?'e':hat,count=Math.round(meter.len/N.dur(hatDur));
-      const cymbal=grade>=4&&/cymbalChanges/.test(focus)?(name==='B'?51:42):42;
-      const notes=Array.from({length:count},(_,i)=>({p:M.name(grade>=3&&!light&&i===0&&bar===0?49:grade>=4&&focus==='openHat'&&i===count-1?46:cymbal),d:hatDur,velocity:(i%2?44:57)-(light?8:0)+(build?8:0)}));
-      let lower=R.generate({shortest:grade===0?'e':grade>=4?'s':'e',dotted:grade>=4},{rng,length:meter.len,restChance:.35});
-      if(rng()<.8){const d=meter.compound?'q.':meter.d===8?'e':'q';lower=Array.from({length:Math.round(meter.len/N.dur(d))},(_,i)=>{const snare=i%2===1,split=!snare&&meter.d===4&&rng()<.4;return split?[{d:'e'},{d:'e',...(rng()<.5?{r:1}:{})}]:[{d}];}).flat();}
-      if(light)lower=clone(meter.compound?pulsePattern('q.'):meter.d===8?singing[bar%2]:pulsePattern('q'));
-      else if(contrasting&&bassLine.length>=4&&R.supports(bassLine,profile.rhythms.drums,meter.len))lower=bassLine.map(({d,r,tuplet,tupletEnd})=>({d,...(r?{r}:{}),...(tuplet?{tuplet}:{}),...(tupletEnd?{tupletEnd}:{})}));
-      if(!light&&bar===0&&time==='4/4'){
-        if(focus==='eighthKick'||focus==='kickVariation')lower=[{d:'e'},{d:'e'},{d:'q'},{d:'q'},{d:'q'}];
-        if(focus==='syncopatedKick')lower=[{d:'e'},{d:'e'},{d:'q'},{d:'q'},{d:'q'}];
+      const drumGroove=P.drums(arrangement(name).kit,bar,meter,grade,focus);
+      if(focus==='quarterHat'&&sourceName(name)==='A'&&bar===0)drumGroove.notes=R.pulse('q',4,'F#2');
+      let lower;
+      if(sourceName(name)==='A'&&bar===0&&time==='4/4'){
+        if(/eighthKick|kickVariation|syncopatedKick/.test(focus))lower=[{d:'e'},{d:'e'},{d:'q'},{d:'q'},{d:'q'}];
         if(focus==='dottedGroove')lower=[{d:'q.'},{d:'e'},{d:'q.'},{d:'e'}];
       }
-      if(!light&&bar===0&&meter.d===8&&!meter.compound){
+      if(sourceName(name)==='A'&&bar===0&&meter.d===8&&!meter.compound){
         if(focus==='dottedGroove')lower=R.generate(profile.rhythms.drums,{rng,length:meter.len,required:'e.'});
         if(focus==='syncopatedKick')lower=[{d:'e'},{d:'e'},...R.generate(profile.rhythms.drums,{rng,length:meter.len-1})];
       }
+      if(!lower&&recipe.id==='riff-refrain'&&sourceName(name)==='A'&&bar%2&&bassLine.length>=4&&R.supports(bassLine,profile.rhythms.drums,meter.len))lower=bassLine.map(({d,r,tuplet,tupletEnd})=>({d,...(r?{r}:{}),...(tuplet?{tuplet}:{}),...(tupletEnd?{tupletEnd}:{})}));
+      if(!lower)return finish(drumGroove);
       let t=0;
-      const bass=lower.map(n=>{const at=t;t+=N.dur(n.d);if(n.r)return n;const snare=meter.compound?Math.floor(at/1.5)%2===1:style==='doom'?Math.floor(at)===2:Math.floor(at)%2===1;return{...n,p:grade>=4&&!light&&snare&&at%1===0&&rng()<.25?['C2','D2']:M.name(snare?38:36),velocity:(snare?86:90)-(light?14:0)+(build?5:0)};});
-      return finish({notes,bass});
+      drumGroove.bass=lower.map(n=>{const at=t;t+=N.dur(n.d);if(n.r)return n;const snare=style==='doom'?Math.floor(at)===2:Math.floor(at)%2===1;return{...n,p:M.name(snare?38:36),velocity:snare?83:86};});
+      return finish(drumGroove);
     }
     const sectionsByName={},toneChanges=grade>=4&&['rock','doom','gothic','progressive'].includes(style)&&rng()<.4;
-    for(const name of names){const size=sizes[name],hs=progression(name,size);for(let i=0;i<size;i++)if(!blues&&grade>=1&&time==='4/4'&&i%4===2&&!(i===size-2&&(size===8||name===order.at(-1)))&&rng()<.3){const h=hs[i],next=harmony(pick([0,3,4,5]));if(next.chord!==h.chord)h.changes=[{t:2,h:next}];}
+    for(const name of names){const size=sizes[name],hs=progression(name,size);
+      const turns=grade>=2&&time==='4/4'?P.turns[recipe.id]?.[sourceName(name)]??[]:[];
+      for(let i=0;i<size;i++){
+        if(i>=size-2&&(size===8||name===order.at(-1))||size===8&&i===3)continue;
+        const turn=turns.find(([bar])=>bar===i%4);
+        if(turn){const [,t,degree]=turn,h=harmony(degree);if(h.chord!==hs[i].chord)hs[i].changes=[{t,h}];}
+      }
       sectionsByName[name]=hs.map((h,bar)=>{
       if(name.endsWith('′')&&bar<size-2)return remember(name,clone(sectionsByName[sourceName(name)][bar]));
       const guitar=guitarPart(h,name,bar);if(toneChanges)guitar.program=27;const keys=keysPart(h,name,bar),bass=riffBass(guitar,name,bar)??bassPart(h,name,bar,hs[bar+1]??hs[0]),drumPart=drumsPart(name,bar,bass);
@@ -487,14 +496,29 @@ AM.practiceComposer = (() => {
       return remember(name,{time,key,chord:[h,...(h.changes||[]).map(c=>c.h)].map(h=>h.chord).join('→'),harmony:{...h,roman:[h,...(h.changes||[]).map(c=>c.h)].map(h=>h.roman).join('→')},guitar,keys,bass,drumPart,swing,dynamics:{guitar:sectionPlans[name].lead==='guitar'?86:68,keys:sectionPlans[name].lead==='keys'?84:64,bass:sectionPlans[name].bass==='support'?70:78,drums:sectionPlans[name].drums==='lightGroove'?71:85},
         drums:N.events({...drumPart,time,swing}).map(n=>({t:n.t,midi:n.midi,dur:n.dur,velocity:n.velocity??85}))});
     });}
-    if(grade>=4)for(const role of ['guitar','keys'])if(roleFocus[role]==='ties')for(const name of names){
-      const bs=sectionsByName[name];for(let i=0;i<bs.length-1;i++){const last=bs[i][role].notes.at(-1),first=bs[i+1][role].notes[0];
-        // Do not overwrite the composed resolution with the preceding chord.
-        if(name===order.at(-1)&&i===bs.length-2)continue;
-        if(role==='guitar'&&bs[i].guitar.texture!==bs[i+1].guitar.texture)continue;
-        if(names.includes(sourceName(name)+'′')&&i===bs.length-3)continue;
-        if(last&&!last.r&&![].concat(last.p).every(p=>bs[i+1].harmony.pcs.includes(M.pc(M.midi(p)))))continue;
-        if(last&&!last.r&&first&&!first.r&&rng()<.65){last.tie=1;delete last.palmMute;first.p=clone(last.p);delete first.accent;if(role==='guitar')first.s=clone(last.s);}
+    if(grade>=4)for(const role of ['guitar','keys'])if(roleFocus[role]==='ties'){
+      let hasTie=false;
+      for(const name of names){
+        const bs=sectionsByName[name];for(let i=0;i<bs.length-1;i++){const last=bs[i][role].notes.at(-1),first=bs[i+1][role].notes[0];
+          // Do not overwrite the composed resolution with the preceding chord.
+          if(name===order.at(-1)&&i===bs.length-2)continue;
+          if(role==='guitar'&&bs[i].guitar.texture!==bs[i+1].guitar.texture)continue;
+          if(names.includes(sourceName(name)+'′')&&i===bs.length-3)continue;
+          if(last&&!last.r&&![].concat(last.p).every(p=>bs[i+1].harmony.pcs.includes(M.pc(M.midi(p)))))continue;
+          if(last&&!last.r&&first&&!first.r&&rng()<.65){last.tie=1;delete last.palmMute;delete last.staccato;first.p=clone(last.p);delete first.accent;delete first.staccato;if(role==='guitar')first.s=clone(last.s);hasTie=true;}
+        }
+      }
+      if(!hasTie){
+        // Rearticulation across a chord change would spoil the new harmony.
+        // Spell a held value as a tied pair inside the learning phrase instead.
+        const shorter={w:'h',h:'q',q:'e',e:'s'},bars=sectionsByName[focusSections[role]];
+        const bar=bars.find(b=>b[role].notes.some(n=>!n.r&&!n.tie&&shorter[n.d]));
+        if(bar){
+          const notes=bar[role].notes,index=notes.findIndex(n=>!n.r&&!n.tie&&shorter[n.d]),original=notes[index];
+          const first={...original,d:shorter[original.d],tie:1},second={...clone(original),d:first.d};
+          delete first.staccato;delete second.staccato;delete second.accent;
+          notes.splice(index,1,first,second);
+        }
       }
     }
     // Common notation devices are authored from our own music.
@@ -519,7 +543,7 @@ AM.practiceComposer = (() => {
     }
     if(navigation){const ns=sectionsByName;if(blues){ns.B.at(-1).instruction='To Coda';ns[unit[2]].at(-1).instruction='D.C. al Coda';}else if(navigation==='Fine'){ns.A[0].sign='segno';ns.B.at(-1).instruction='D.S. al Fine / Fine';}else if(navigation==='DC'){ns.A.at(-1).instruction='To Coda';ns.B.at(-1).instruction='D.C. al Coda';}else{ns.B[0].sign='segno';ns.B.at(-1).instruction='To Coda';ns.C.at(-1).instruction='D.S. al Coda';}if(ns.O)ns.O[0].sign='coda';}
     let number=0,startBeat=0;const sections=order.map(name=>{const bars=clone(sectionsByName[name]).map(b=>({...b,number:++number})),section={name,character:clone(sectionPlans[name]),...(name.endsWith('′')?{variationOf:sourceName(name)}:{}),startBar:number-bars.length+1,startBeat,time,groups:meter.groups,bars};startBeat+=bars.length*meter.len;return section;});
-    const piece={id:`practice-${grade}-${style}-${seed}`,generatorVersion:6,grade,seed,style,requestedStyle:style,focus:roleFocus.guitar,roleFocus,contrasting,theme:contour,motifFamily:motifPlan.family,musicalAccent:accent,rhythmicFigure,root,scale,harmonyScale,key,time,tempo,quarterTempo,swing,maxFret:profile.maxFret,form:sections.map(s=>s.name).join(''),bars:number,uniqueBars:names.reduce((n,name)=>n+sizes[name],0),featured,navigation,repeat:navigation?{from:1,to:unit.reduce((n,name)=>n+sizes[name],0),times:repeatCount}:null,
+    const piece={id:`practice-${grade}-${style}-${seed}`,generatorVersion:7,recipe:recipe.id,grade,seed,style,requestedStyle:style,focus:roleFocus.guitar,roleFocus,contrasting:true,theme:contour,motifFamily:motifPlan.family,musicalAccent:accent,rhythmicFigure,root,scale,harmonyScale,key,time,tempo,quarterTempo,swing,maxFret:profile.maxFret,form:sections.map(s=>s.name).join(''),bars:number,uniqueBars:names.reduce((n,name)=>n+sizes[name],0),featured,navigation,repeat:navigation?{from:1,to:unit.reduce((n,name)=>n+sizes[name],0),times:repeatCount}:null,
       ...(blues?{chorusBars:12,choruses:number/12}:{}),
       programs:{guitar:27,keys:0,bass:33,drums:0},sections};
     const fitted=AM.practicePhrasing.fitTempo(piece,tempoRange);
@@ -532,8 +556,9 @@ AM.practiceComposer = (() => {
     if(piece.repeat)piece.repeat.times=planned.copies;
     if(blues)piece.choruses=finalNumber/12;
     piece.durationSeconds=D.seconds(piece);piece.targetDurationSeconds=profile.durationSeconds;
+    AM.practicePhrasing.releaseQuickChords(piece);
 
     return{piece,score:piece,bytes:AM.practiceGenerator.encode(piece)};
   }
-  return{styles,availableStyles,styleForGrade,styleGrade,instruments,profiles,generate,selectionFor:(grade,seed,style)=>{const s=settings(grade,seed,style),motif=T.plan(grade,seed,style);return{focus:s.roleFocus,key:s.key,family:motif.family,rhythm:s.rhythmicFigure};},focusFor:(grade,seed,style)=>settings(grade,seed,style).roleFocus};
+  return{styles,availableStyles,styleForGrade,styleGrade,instruments,profiles,generate,selectionFor:(grade,seed,style)=>{const s=settings(grade,seed,style),motif=T.plan(grade,seed,style);return{focus:s.roleFocus,key:s.key,family:motif.family,rhythm:s.rhythmicFigure,recipe:s.recipe.id};},focusFor:(grade,seed,style)=>settings(grade,seed,style).roleFocus};
 })();

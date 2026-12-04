@@ -23,9 +23,9 @@ AM.practiceDesign = (() => {
   const seconds=piece=>piece.sections.reduce((n,s)=>n+s.bars.length*M.meter(s.time).len,0)*60/(piece.quarterTempo??piece.tempo*M.meter(piece.time).q);
   // Consider complete phrases at the desired tempo. Fine/Da Capo/Da Segno
   // and twelve-bar blues retain their complete return/chorus units.
-  function form({grade,unit,sizes,navigation,blues,bluesAnswer,range,requested,time}){
+  function form({grade,unit,sizes,navigation,blues,bluesAnswer,ending='O',range,requested,time}){
     const target=AM.practiceCurriculum[grade].durationSeconds,beatSeconds=M.meter(time).len*60;
-    const tail=blues?['A',bluesAnswer?'B′':'B','O']:navigation==='Fine'?unit:navigation==='DC'?['A','O']:navigation==='DS'?['B','O']:['O'];
+    const tail=blues?['A',bluesAnswer?'B′':'B','O']:navigation==='Fine'?unit:navigation==='DC'?['A','O']:navigation==='DS'?['B','O']:[ending];
     let best;
     for(let copies=1;copies<=16;copies++)for(let prefix=0;prefix<(blues||navigation?1:unit.length);prefix++){
       const order=[...Array.from({length:copies},()=>unit).flat(),...unit.slice(0,prefix),...tail];

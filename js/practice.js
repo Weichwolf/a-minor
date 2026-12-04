@@ -14,7 +14,7 @@ AM.practice = (() => {
     const counts=Object.fromEntries(skills.map(skill=>[skill,Number.isSafeInteger(stored?.[skill])&&stored[skill]>=0&&stored[skill]<10000?stored[skill]:0]));
     const least=Math.min(...Object.values(counts)),start=seed(),history=diversity[key],recent=Array.isArray(history?.recent)?history.recent.slice(-4):[];
     const usage=(category,value)=>Number.isSafeInteger(history?.[category]?.[value])&&history[category][value]>=0&&history[category][value]<10000?history[category][value]:0;
-    const cost=meta=>usage('keys',meta.key)+usage('families',meta.family)+usage('rhythms',meta.rhythm)+recent.reduce((sum,last,i)=>sum+(i+1)*((last?.key===meta.key?3:0)+(last?.family===meta.family?2:0)+(last?.rhythm===meta.rhythm?1:0)),0);
+    const cost=meta=>usage('keys',meta.key)+usage('families',meta.family)+usage('rhythms',meta.rhythm)+usage('recipes',meta.recipe)+recent.reduce((sum,last,i)=>sum+(i+1)*((last?.key===meta.key?3:0)+(last?.family===meta.family?2:0)+(last?.rhythm===meta.rhythm?1:0)+(last?.recipe===meta.recipe?2:0)),0);
     let best;
     // Balance focus first, then musical variety. Never compose trial scores;
     // the URL still determines every note without depending on this history.
@@ -24,8 +24,8 @@ AM.practice = (() => {
       const meta=C.selectionFor(grade,candidate,style),focus=meta.focus[instrument],count=counts[focus],variety=cost(meta);
       if(!best||count<best.count||count===best.count&&variety<best.variety)best={seed:candidate,focus,count,variety,meta};
     }
-    const nextHistory={recent:[...recent,{key:best.meta.key,family:best.meta.family,rhythm:best.meta.rhythm}].slice(-4)};
-    for(const [category,value] of [['keys',best.meta.key],['families',best.meta.family],['rhythms',best.meta.rhythm]]){
+    const nextHistory={recent:[...recent,{key:best.meta.key,family:best.meta.family,rhythm:best.meta.rhythm,recipe:best.meta.recipe}].slice(-4)};
+    for(const [category,value] of [['keys',best.meta.key],['families',best.meta.family],['rhythms',best.meta.rhythm],['recipes',best.meta.recipe]]){
       const valid=Object.entries(history?.[category]??{}).slice(0,100).filter(([k,v])=>k.length<40&&Number.isSafeInteger(v)&&v>=0&&v<10000);
       nextHistory[category]=Object.fromEntries(valid);nextHistory[category][value]=usage(category,value)+1;
     }

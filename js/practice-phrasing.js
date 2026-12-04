@@ -166,5 +166,30 @@ AM.practicePhrasing = (() => {
     piece.tempo=Math.round(piece.quarterTempo/M.meter(piece.time).q*100)/100;
     return{...measured,requestedTempo:requested,tempoCeiling:ceiling};
   }
-  return{place,powerRegisters,positions,movement,demands,fitTempo};
+  function releaseQuickChords(piece){
+    const beatTime=60/piece.quarterTempo;
+    const swing=t=>{
+      const beat=Math.floor(t),part=t-beat;
+      return piece.swing?beat+(part<=.5?part*4/3:2/3+(part-.5)*2/3):t;
+    };
+    const chord=n=>!n?.r&&Array.isArray(n?.p)&&n.p.length>=3;
+    for(const section of piece.sections)for(const voice of ['notes','bass']){
+      const notes=section.bars.flatMap(b=>b.keys[voice]);let beat=0;
+      for(const [i,n] of notes.entries()){
+        const end=beat+N.dur(n.d),seconds=(swing(end)-swing(beat))*beatTime;
+        if(seconds<=.30&&chord(n)&&chord(notes[i+1])&&!notes[i-1]?.tie&&!n.tie&&!n.staccato)n.gate=.8;
+        beat=end;
+      }
+    }
+    for(const variation of piece.sections.filter(s=>s.variationOf)){
+      const source=piece.sections.find(s=>s.name===variation.variationOf);
+      for(let i=0;i<variation.bars.length-2;i++)for(const voice of ['notes','bass']){
+        variation.bars[i].keys[voice].forEach((note,j)=>{
+          const gate=source.bars[i].keys[voice][j].gate;
+          if(gate)note.gate=gate;else delete note.gate;
+        });
+      }
+    }
+  }
+  return{place,powerRegisters,positions,movement,demands,fitTempo,releaseQuickChords};
 })();

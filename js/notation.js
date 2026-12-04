@@ -337,6 +337,7 @@ AM.notation = (() => {
           if (n.accent) e.accent = true;
           if (n.bend) e.bend = n.bend;
           if (n.staccato) e.dur *= .5;
+          if (n.gate) e.dur *= n.gate;
           if(n.mute||n.palmMute){e.dur*=.35;e.mute=true;}
           if(n.ghost)e.ghost=true;
           const velocity=Array.isArray(n.velocities)?n.velocities[pitches(n).indexOf(p)]:n.velocity;if(velocity!==undefined)e.velocity=velocity;

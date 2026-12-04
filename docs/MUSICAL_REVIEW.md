@@ -2,9 +2,54 @@
 
 Die aktuelle Prüfung betrifft den Generator für vier Instrumente. Der ältere Bericht darunter dokumentiert den archivierten Kurs und das frühere Repertoire; er ist kein Nachweis für den neuen Generator.
 
-`node scripts/review-practice.cjs` erzeugt seit Generatorversion 4 reproduzierbar 30 Stücke (alle freigegebenen Stil-/Stufe-Kombinationen) mit allen vier Parts und schreibt die Befunde nach `test-results/practice-review.json`. Seeds, Tonart, Tempo, Harmonik, Form, tatsächliche Notenwerte, vollständige Stimmen der unterschiedlichen Abschnitte, Stückbeschreibungen und Bewegungskennzahlen stehen im Bericht. Die Kennzahlen sind Suchhilfen für die Partiturbeurteilung: Ein großer Tonhöhensprung kann auf benachbarten Saiten leicht sein, eine kleine Tonbewegung einen Lagenwechsel verlangen. Gemittelte Akkordhöhen sind keine realen Melodietöne. Bundmittelwerte ignorieren die Entlastung durch offene Saiten und Pausen. Der Bericht behauptet deshalb keine automatische Musikalitäts- oder Schwierigkeitsbewertung.
+`node scripts/review-practice.cjs` erzeugt reproduzierbar 60 Stücke: je
+ein Beispiel pro Rezept in jeder freigegebenen Stil-Stufe-Kombination. Der
+Bericht unter `test-results/practice-review.json` enthält die Stimmen aller
+vier Instrumente, Harmonik, Form, tatsächliches Tempo und Bewegungskennzahlen.
+Die Kennzahlen unterstützen die Partiturprüfung. Ein großer Tonhöhensprung
+kann auf benachbarten Saiten leicht sein, eine kleine Tonbewegung einen
+Lagenwechsel verlangen.
 
 Die folgenden konkreten Seeds und Befunde dokumentieren den Prüfstand vom 13.10.2026 vor der kumulativen Staffelung. Die [aktuelle Staffelung](PRACTICE_PROGRESSION.md) hat eine neue Generatorversion; dieselben Seeds können deshalb andere Stücke ergeben.
+
+## Revision 7 · Arrangement und Artikulation
+
+Die [vierzehn Rezepte](../js/practice-recipes.js) planen die Abschnittsfolge,
+Harmonik, rhythmischen Zellen, führende Stimme, Bass und Schlagzeug gemeinsam.
+Der gewählte Technikschwerpunkt erhält einen eigenen Abschnitt oder eine Zelle
+innerhalb der Phrase. Für tiefe Stufen verwenden die Rezepte die dazu
+passenden Notenwerte. Die Dauer wird aus der gespielten Form bei tatsächlichem
+Tempo berechnet.
+
+| Stil | Erstes Rezept | Zweites Rezept |
+|---|---|---|
+| Rock | Durchlaufendes Riff mit Refrain und aktivem Backbeat | Akzentierte Schläge mit Lücken, dazu eine variierte Antwort |
+| Doom | Gehaltener Bass unter Halftime und einer absteigenden Antwort | Langsamer Marsch mit bewegterem Auftakt und liegender Antwort |
+| Blues | Zwölftaktiger Ruf und Antwort mit durchlaufender Begleitung | Früher Wechsel auf IV, Stopps und eine gesonderte Schlussantwort |
+| Gothic | Arpeggio-Ostinato unter einer oberen Linie | Dunkler Marsch, Basspedal und vereinzelte Beckenschläge in der Antwort |
+| Barock | Einsatz und Antwort zwischen Gitarre und Piano | Absteigende Sequenz mit häufigeren Harmoniewechseln und bewegtem Bass |
+| Lounge | Offbeat-Akkorde über einer Basslinie mit eigener Bewegung | Liegende Bassnoten, freiere Melodie und einzelne Ride-Akzente |
+| Progressive | Motivzellen an unterschiedlichen Akzentpositionen | Gehaltener Anfang, dichtere Begleitung und ein kräftiger Rückkehrabschnitt |
+
+Kurze Noten und Pausen sind in den rhythmischen Zellen vorgesehen. Schnell
+aufeinanderfolgende, ungebundene Pianoakkorde werden bei einem Anschlagsabstand
+von bis zu 300 ms mit 80 Prozent Haltedauer gespielt. Der nächste Anschlag
+und der notierte Takt bleiben an ihrer Position. Haltebögen und Schlussakkorde
+bewahren ihre Länge.
+
+Geprüft wurden 960 Stücke mit 32 Seeds je freigegebener Stil-Stufe-Kombination.
+Beide Rezepte kamen in allen 30 Kombinationen vor. Taktlängen und MIDI-Dauer
+passten zum Profil. Die Stichprobe prüfte außerdem Saitenpositionen,
+Pianospannweiten, Handpolyphonie und gleichzeitig geforderte Drumschläge.
+
+Auf Stufe 4 wurden für alle Stile beide Rezepte in Notenbild, MIDI und über
+den Browser-Mix geprüft. Bei Rock stehen Seed 12 und 89 beide in As-Dur
+bei etwa 87 Vierteln pro Minute. In den gleich langen Ausschnitten um
+den ersten Abschnittswechsel haben sie 232 beziehungsweise 150
+MIDI-Anschläge. Im Piano-Solovergleich von Rock, Stufe 4, Seed 0 wurde
+eine schnelle Akkordfolge von etwa 167 auf 133 ms Haltedauer pro Griff
+gekürzt. Der Pegel in den letzten 20 ms vor dem nächsten Anschlag lag
+dadurch 3,5 dB tiefer.
 
 ## Revision 6 · Tempo, Spieldauer und hörbare Inhalte · 2026-10-20
 
