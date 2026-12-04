@@ -10,9 +10,10 @@ AM.bookmarks = (() => {
       !string(p.id,100)||!string(p.title,200)||!Object.hasOwn(M.SCALES,p.scale)||!Object.hasOwn(M.KEYS,p.key)||p.root!==p.key.replace(/m$/,'')||
       !Number.isFinite(p.tempo)||p.tempo<30||p.tempo>300||!Number.isInteger(p.maxFret)||p.maxFret<0||p.maxFret>24||
       !Array.isArray(p.sections)||!p.sections.length||p.sections.length>64||!string(p.form,128))fail();
-    if(![3,4,5,6].includes(p.generatorVersion)||!AM.practiceComposer.styles.includes(p.style)||p.requestedStyle!==p.style||
+    if(![3,4,5,6,7].includes(p.generatorVersion)||!AM.practiceComposer.styles.includes(p.style)||p.requestedStyle!==p.style||
       AM.practiceComposer.instruments.some(role=>!AM.practiceCurriculum[p.grade].skills[role].includes(role==='guitar'?(guitarFocusAliases[p.roleFocus?.[role]]??p.roleFocus?.[role]):p.roleFocus?.[role])))fail();
     if(p.generatorVersion>=6&&!['pulse','paired','space'].includes(p.rhythmicFigure))fail();
+    if(p.generatorVersion>=7&&!AM.practiceRecipes.recipes[p.style]?.some(recipe=>recipe.id===p.recipe))fail();
     if(p.generatorVersion>=4&&M.SCALES[p.harmonyScale]?.iv.length!==7)fail();
     if(p.generatorVersion>=5&&(!AM.practiceMotifs.families[p.style]?.some(f=>f.id===p.motifFamily)||p.musicalAccent!==null&&p.musicalAccent!==AM.practiceMotifs.accents[p.style]))fail();
     if(p.style==='blues'&&(p.harmonyScale!=='major'||p.chorusBars!==12||!Number.isInteger(p.choruses)||p.choruses<2||p.bars!==12*p.choruses))fail();
@@ -26,7 +27,8 @@ AM.bookmarks = (() => {
       if(!Array.isArray(notes)||!notes.length||notes.length>48)fail();let duration=0;
       for(const n of notes){
         if(!n||!string(n.d,3))fail();duration+=N.dur(n.d);
-        for(const k of Object.keys(n))if(!['p','s','r','d','tie','accent','staccato','tuplet','tupletEnd','velocity','velocities','mute','palmMute','ghost'].includes(k))fail();
+        for(const k of Object.keys(n))if(!['p','s','r','d','tie','accent','staccato','gate','tuplet','tupletEnd','velocity','velocities','mute','palmMute','ghost'].includes(k))fail();
+        if(n.gate!==undefined&&(instrument!=='keys'||n.r||n.tie||!Number.isFinite(n.gate)||n.gate<.5||n.gate>=1))fail();
         if(n.r){if(n.p!==undefined)fail();continue;}
         for(const flag of ['r','tie','accent','staccato','tupletEnd','mute','palmMute','ghost'])if(n[flag]!==undefined&&![1,true,false,0].includes(n[flag]))fail();
         if(n.velocity!==undefined&&(!Number.isInteger(n.velocity)||n.velocity<1||n.velocity>127))fail();

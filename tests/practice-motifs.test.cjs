@@ -59,10 +59,19 @@ test('accented blues varies only the final answer while keeping complete choruse
  assert.equal(p.bars%12,0);assert.equal(p.uniqueBars,20);assert.equal(p.sections.at(-1).bars.at(-1).harmony.degree,0);
 });
 
-test('doom answers have longer bass values, and lounge connects roots near their previous register',()=>{
- for(const {piece:p} of accents.filter(({piece:p})=>['doom','lounge'].includes(p.style))){
-  const b=p.sections.find(s=>s.name==='B');assert(b.bars.slice(0,-1).every(b=>b.bass.filter(n=>!n.r).length<=2));
-  assert(b.bars.every(b=>b.bass.filter(n=>!n.r).every(n=>M.pc(M.midi(n.p))===b.harmony.rootPc)));
+test('the slow Doom march and Lounge pedal sustain roots while their alternate recipes articulate the bass',()=>{
+ for(const [style,sustained,section] of [['doom','slow-march','B'],['lounge','late-night-pedal','A']]){
+  const seed=Array.from({length:64},(_,i)=>i).find(i=>C.selectionFor(3,i,style).recipe===sustained);
+  const p=C.generate(3,seed,style).piece,s=p.sections.find(s=>s.name===section);
+  for(const bar of s.bars.slice(2,4)){
+   const attacks=bar.bass.filter(n=>!n.r);
+   assert.equal(attacks.length,1);
+   assert.equal(M.pc(M.midi(attacks[0].p)),bar.harmony.rootPc);
+   assert(N.dur(attacks[0].d)>=2);
+  }
+  const other=Array.from({length:64},(_,i)=>i).find(i=>C.selectionFor(3,i,style).recipe!==sustained);
+  const contrast=C.generate(3,other,style).piece.sections.find(s=>s.name===section);
+  assert(contrast.bars.slice(2,4).some(b=>b.bass.filter(n=>!n.r).length>1));
  }
 });
 

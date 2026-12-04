@@ -23,8 +23,8 @@ test('most pieces contrast related guitar and keyboard sections within every gra
   }
   for(const p of mixed){const a=p.sections.find(s=>s.name==='A'),b=p.sections.find(s=>s.name==='B');
    for(const role of ['guitar','keys']){assert.notEqual(a.character[role],b.character[role]);assert.notDeepEqual(plain(a.bars.map(b=>b[role].notes)),plain(b.bars.map(b=>b[role].notes)));}
-   assert(b.bars.every(b=>b.dynamics.bass<a.bars[0].dynamics.bass));
-   assert(b.bars.every(b=>b.dynamics.drums<a.bars[0].dynamics.drums));
+   if(b.character.bass==='support'&&a.character.bass==='moving')assert(b.bars.every(b=>b.dynamics.bass<a.bars[0].dynamics.bass));
+   if(b.character.drums==='lightGroove'&&a.character.drums!=='lightGroove')assert(b.bars.every(b=>b.dynamics.drums<a.bars[0].dynamics.drums));
   }
  }
 });
