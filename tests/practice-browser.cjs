@@ -67,7 +67,12 @@ module.exports=async(browser,base)=>{
   await other.setInputFiles('#bookmarks-import',{name:'backup.json',mimeType:'application/json',buffer:backup});await other.waitForSelector('.bookmark-card');assert.deepEqual(await other.evaluate(()=>AM.bookmarks.all()),saved);
   await other.setInputFiles('#bookmarks-import',{name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"schema":"wrong"}')});await other.waitForFunction(()=>document.querySelector('#bookmarks-status').textContent.includes('JSON'));assert.deepEqual(await other.evaluate(()=>AM.bookmarks.all()),saved);
   await other.evaluate(()=>AM.practiceComposer.generate=()=>{throw Error('Generator changed');});await other.click('.bookmark-open');await other.waitForSelector('#repertoire-piece[data-ready]');assert.deepEqual(await other.evaluate(()=>[...AM.repertoire.current.bytes]),original.bytes,'saved score opens without regenerating');await other.selectOption('#rep-part',await other.locator('#rep-part option').first().getAttribute('value'));await other.waitForFunction(()=>AM.repertoire.current?.instrument==='guitar'&&document.querySelector('#repertoire-piece[data-ready]'));assert.deepEqual(await other.evaluate(()=>[...AM.repertoire.current.bytes]),original.bytes,'switching instruments preserves the complete saved composition');await fresh.close();
-  await page.click('.bookmark-open');await ready();await page.click('#practice-new');await ready();await page.waitForFunction(id=>AM.repertoire.current.piece.id!==id,original.id);assert.equal(await page.getAttribute('#piece-bookmark','aria-pressed'),'false');
+  await page.click('.bookmark-open');await ready();await page.click('#practice-new');
+  await page.waitForFunction(id=>{
+    const piece=AM.repertoire.current?.piece;
+    return piece&&piece.id!==id&&document.querySelector('#repertoire-piece[data-ready]');
+  },original.id);
+  assert.equal(await page.getAttribute('#piece-bookmark','aria-pressed'),'false');
   await page.selectOption('#practice-style','rock');await page.waitForFunction(()=>AM.repertoire.current?.piece.requestedStyle==='rock');await ready();await page.selectOption('#practice-grade','5');await page.waitForFunction(()=>AM.repertoire.current?.piece.grade===5);await ready();
   await page.reload();await ready();assert.equal(await page.inputValue('#practice-style'),'rock');assert.equal(await page.inputValue('#practice-grade'),'5');
   await page.goto(base+'/#/midi');await page.waitForSelector('#connect');await page.click('#connect');await page.selectOption('#output','band');await page.selectOption('[data-midi-route="9"]','drums');await page.selectOption('[data-midi-route="3"]','band');
