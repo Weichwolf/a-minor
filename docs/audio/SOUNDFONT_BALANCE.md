@@ -31,6 +31,16 @@ Ausschnitt werden alle 15 nicht leeren Spurgruppen im Bandmix und alle vier
 Solo-Spuren geprüft. Die Messung erfasst PCM-Spitzen und die stärkste
 5-ms-Pegelreduktion pro Kompressor im vollständigen Bandmix.
 
+Die 60 Ausschnitte decken 30 Kombinationen aus Stil und Stufe ab. In den
+1.140 Renderings lag die höchste Ausgangsspitze bei −14,71 dBFS im Bandmix
+und bei −16,43 dBFS im Solo. Der Median der jeweils höchsten Reduktion pro
+Ausschnitt betrug auf der Summe 1,15 dB. Der höchste Wert lag bei 1,95 dB.
+Die höchsten Einzelreduktionen lagen bei 3,92 dB für Piano, 4,18 dB für
+Bass, 1,82 dB für Gitarre und 2,73 dB für Drums. Eine zusätzliche Messung
+der 30 Ausschnitte aus Abschnitt B im vollständigen Bandmix bei 48 kHz
+ergab bis zu 1,99 dB Reduktion auf der Summe und eine höchste
+Ausgangsspitze von −14,88 dBFS.
+
 ```sh
 node scripts/calibrate-practice-mix.mjs /tmp/practice-mix.json
 ```
