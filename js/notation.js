@@ -77,6 +77,11 @@ AM.notation = (() => {
     const stems = [];
     const side = st.direction === 'up' ? -1 : 1;
     const arc = (x1,y1,x2,y2,cls = 'tie') => `<path d="M${x1} ${y1} Q${(x1 + x2) / 2} ${Math.min(y1,y2) + side * 12} ${x2} ${y2}" class="${cls}"/>`;
+    function endTuplet(n,x){
+      if(!n.tupletEnd||!tuplet)return;
+      o += `<path d="M${tuplet.x - 7} ${tuplet.y + 5} v-5 H${x + 7} v5" class="tuplet"/><text x="${(tuplet.x + x) / 2}" y="${tuplet.y - 3}" class="tuplet-number">3</text>`;
+      tuplet=null;
+    }
     st.notes.forEach((n,noteIndex) => {
       const d = DUR[(n.d || 'q')[0]], length = ticks(n.d || 'q'), x = x0 + L.x.get(pos);
       const bar = Math.floor(pos / barLen) + st.from + 1;
@@ -88,7 +93,8 @@ AM.notation = (() => {
         }
         pos += length; return;
       }
-      if (n.r) { ties = []; const rm = mid + (st.restOffset || 0), ry = rm - (d >= 4 ? gap : 0); extent = Math.max(extent,rm + 18); if (d >= 2 && (ry > bottom || ry < top)) o += `<line x1="${x - 8}" y1="${ry}" x2="${x + 8}" y2="${ry}" class="ledger"/>`; o += rest(x, d, rm, gap); if (n.d?.endsWith('.')) o += `<circle cx="${x + 12}" cy="${rm - 4}" r="1.8" class="dotd"/>`; pos += length; return; }
+      if (n.tuplet) tuplet = {x,y:top - 36};
+      if (n.r) { ties = []; const rm = mid + (st.restOffset || 0), ry = rm - (d >= 4 ? gap : 0); extent = Math.max(extent,rm + 18); if (d >= 2 && (ry > bottom || ry < top)) o += `<line x1="${x - 8}" y1="${ry}" x2="${x + 8}" y2="${ry}" class="ledger"/>`; o += rest(x, d, rm, gap); if (n.d?.endsWith('.')) o += `<circle cx="${x + 12}" cy="${rm - 4}" r="1.8" class="dotd"/>`; endTuplet(n,x); pos += length; return; }
       const ps = rhythmSlash ? [{...M.parse('B4'),index:0,st:REF + 4,y:mid}] : pitches(n).map((p,index) => { const q = M.parse(p),step=percussion?REF+(drumSteps[q.midi]??5):stepOf(q.letter,q.octave);return {...q,index,st:step,y:yOf(step)}; }).sort((a, b) => a.st - b.st);
       const lo = ps[0], hi = ps[ps.length - 1], up = st.direction ? st.direction === 'up' : (lo.y + hi.y) / 2 > mid;
       extent = Math.max(extent,lo.y + (!up && d < 4 ? 34 : 18),aids.names || aids.frets ? bottom + 70 + (aids.names && aids.frets ? 14 : 0) : bottom);
@@ -100,7 +106,7 @@ AM.notation = (() => {
         if (!percussion&&!rhythmSlash && st.accidentals[noteIndex].has(p.index)) { const w = AM.glyphs[ACC[p.acc]].w; o += glyph(ACC[p.acc], ax - w, p.y, 'acc'); ax -= w + 3; }
         displaced = i > 0 && p.st - ps[i - 1].st === 1 && !displaced;
         const shift = displaced ? (up ? 11 : -11) : 0;
-        const cross=n.mute||percussion&&[42,44,46,49,51,55,57,59].includes(p.midi);
+        const cross=n.mute||percussion&&[42,44,46,49,51,53,55,57,59].includes(p.midi);
         o += rhythmSlash ? `<path d="M${x - 6} ${mid + 6} l8 -14 h4 l-8 14 z" class="head rhythm-slash${d >= 2 ? ' open' : ''}"/>` : cross?`<path d="M${x+shift-4} ${p.y-4} l8 8 m-8 0 l8 -8" class="cross-head${n.mute?' muted-head':''}"/>`:n.harmonic ? `<path d="M${x + shift - 6} ${p.y} l6 -5 l6 5 l-6 5 z" class="harmonic"/>` : `<ellipse cx="${x + shift}" cy="${p.y}" rx="5.5" ry="4" transform="rotate(-20 ${x + shift} ${p.y})" class="head${d >= 2 ? ' open' : ''}"/>`;
         if(percussion&&(p.midi===46||cross&&d>=2))o+=`<circle cx="${x+shift}" cy="${p.y}" r="7" class="open-cymbal"/>`;
         if(n.ghost)o+=`<text x="${x+shift-10}" y="${p.y+4}" class="ghost-mark">(</text><text x="${x+shift+6}" y="${p.y+4}" class="ghost-mark">)</text>`;
@@ -117,12 +123,8 @@ AM.notation = (() => {
       }
       if (pos === 0 && st.incoming) for (const p of ps) if (st.incoming.includes(p.midi)) o += arc(x0 - 24,p.y + side * 10,x - 6,p.y + side * 7);
       ties = n.tie ? ps.map(p => ({x,y:p.y,midi:p.midi})) : [];
-      if (n.tuplet) tuplet = {x,y:Math.min(top - 36,hi.y - 42)};
       if (tuplet) tuplet.y = Math.min(tuplet.y,hi.y - 42);
-      if (n.tupletEnd && tuplet) {
-        o += `<path d="M${tuplet.x - 7} ${tuplet.y + 5} v-5 H${x + 7} v5" class="tuplet"/><text x="${(tuplet.x + x) / 2}" y="${tuplet.y - 3}" class="tuplet-number">3</text>`;
-        tuplet = null;
-      }
+      endTuplet(n,x);
       if (n.slur) slur = {x,y:hi.y - 12};
       if (n.slurEnd && slur) { o += `<path d="M${slur.x} ${slur.y} Q${(slur.x + x) / 2} ${Math.min(slur.y,hi.y - 12) - 14} ${x} ${hi.y - 12}" class="slur"/>`; slur = null; }
       if (n.accent) o += `<text x="${x}" y="${st.direction === 'down' ? lo.y + (d < 4 ? STEM + 18 : 22) : st.direction === 'up' ? hi.y - (d < 4 ? STEM + 6 : 14) : up ? lo.y + (n.staccato ? 30 : 22) : hi.y - 14}" class="accent">&gt;</text>`;
@@ -266,6 +268,10 @@ AM.notation = (() => {
         if(sc.programLabels?.[b])out+=`<text x="${x+18}" y="14" class="program-label">${esc(sc.programLabels[b])}</text>`;
         const sign=sc.signs?.[b];if(sign==='segno'||sign==='coda')out+=glyph(sign,x,y0-42,'navigation',.6);
         if(sc.instructions?.[b])out+=`<text x="${x}" y="${contentBottom+24}" class="navigation">${esc(sc.instructions[b])}</text>`;
+        if (sc.pedals?.[b]) {
+          const y = contentBottom + referenceHeight + 40;
+          out += `<text x="${x}" y="${y + 4}" class="harmonic-reference">Ped.</text><path d="M${x + 28} ${y} H${end} v-8" class="bar"/>`;
+        }
         const repeat = sc.repeat;
         if (repeat?.from === number) out += glyph('repeatLeft', x - 22, y0 + 40, 'repeat');
         if (repeat && (repeat.endings?.[0] || repeat.to) === number){out += glyph('repeatRight', end - 2, y0 + 40, 'repeat');if(repeat.times>2)out+=`<text x="${end-24}" y="${y0-44}" class="repeat-count">×${repeat.times}</text>`;}

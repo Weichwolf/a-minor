@@ -6,7 +6,7 @@ AM.bookmarks = (() => {
   function validatePiece(p){
     // Saved scores keep their original notes; former guitar focus names remain readable.
     const guitarFocusAliases={triadStrum:'triadArpeggio',majorMinorStrum:'majorMinorArpeggio',seventhStrum:'seventhArpeggio',syncopatedStrum:'syncopatedPower',fifthSixth:'fifthSixthLine'};
-    if(!p||!Number.isInteger(p.grade)||p.grade<0||p.grade>5||!Number.isInteger(p.seed)||p.seed<0||p.seed>0xffffffff||
+    if(!p||!Number.isInteger(p.grade)||p.grade<0||p.grade>5||!AM.practicePatterns.validSeed(p.seed)||
       !string(p.id,100)||!string(p.title,200)||!Object.hasOwn(M.SCALES,p.scale)||!Object.hasOwn(M.KEYS,p.key)||p.root!==p.key.replace(/m$/,'')||
       !Number.isFinite(p.tempo)||p.tempo<30||p.tempo>300||!Number.isInteger(p.maxFret)||p.maxFret<0||p.maxFret>24||
       !Array.isArray(p.sections)||!p.sections.length||p.sections.length>64||!string(p.form,128))fail();
@@ -55,6 +55,7 @@ AM.bookmarks = (() => {
         voice(b.bass,meter.len,'bass');
         voice(b.drumPart?.notes,meter.len,'drums');voice(b.drumPart?.bass,meter.len,'drums');
         if(b.keys.inner)voice(b.keys.inner,meter.len,'keys');
+        if(b.keys.pedal!==undefined&&(b.keys.pedal!==true||p.grade<4||p.time!=='4/4'))fail();
         if(!Array.isArray(b.drums)||b.drums.length>96)fail();
         for(const n of b.drums)if(!Number.isFinite(n.t)||n.t<0||!Number.isFinite(n.dur)||n.dur<=0||n.t+n.dur>meter.len+1e-9||!Number.isInteger(n.midi)||n.midi<0||n.midi>127||!Number.isInteger(n.velocity)||n.velocity<1||n.velocity>127)fail();
         for(const role of ['guitar','keys','bass','drums'])if(!Number.isInteger(b.dynamics?.[role])||b.dynamics[role]<12||b.dynamics[role]>110)fail();

@@ -108,12 +108,17 @@ AM.practiceRecipes = (() => {
   function drums(name,bar,meter,grade,focus){
     const kit=kits[name],count=meter.len*2,compound=meter.compound;
     const slot=i=>compound?Math.floor(i/2)*3+(i%2?2:0):Math.round(i*count/8);
-    const kick=new Set(kit.kick[bar%2].map(slot)),snare=new Set(kit.snare.map(slot)),upper=new Set(kit.upper.map(slot));
+    const swingRide=grade>=5&&focus==='swingGroove'&&meter.d===4;
+    const kick=new Set((swingRide?[0,2,4,6]:kit.kick[bar%2]).map(slot));
+    const snare=new Set((swingRide?[2,6]:kit.snare).map(slot));
+    const upper=new Set((swingRide?[0,2,3,4,6,7]:kit.upper).map(slot));
     if(name==='odd'&&meter.d===8&&!compound){
       let at=0;kick.clear();upper.clear();snare.clear();
       for(const [i,group] of meter.groups.entries()){upper.add(at);(i%2?snare:kick).add(at);at+=group;}
       kick.add(count-1);
     }
+    const close=grade>=4&&focus==='openHat'?
+      meter.d===8?count-meter.groups.at(-1):count-2:-1;
     const voice=play=>{
       const notes=[];let at=0;
       const groups=meter.d===8?meter.groups:Array(count/2).fill(2);
@@ -126,19 +131,22 @@ AM.practiceRecipes = (() => {
     };
     const p=m=>AM.music.name(m);
     const notes=voice(i=>{
+      if(i===close)return{r:1};
       const crash=grade>=3&&bar===0&&i===0&&['open','build'].includes(name);
-      const open=grade>=4&&focus==='openHat'&&i===count-1;
+      const open=close>=0&&i===close-1;
       if(!crash&&!open&&!upper.has(i))return{r:1};
-      const cymbal=focus==='cymbalChanges'&&bar%2?51:kit.cymbal;
+      const ride=swingRide||grade>=4&&focus==='cymbalChanges'&&bar%2;
+      const cymbal=ride?(grade>=5&&bar%2&&i===0?53:51):close>=0?42:kit.cymbal;
       return{p:p(crash?49:open?46:cymbal),velocity:crash?76:open?54:i%2?42:kit.sideStick?46:55};
     });
     const bass=voice(i=>{
-      if(!snare.has(i)&&!kick.has(i))return{r:1};
-      if(snare.has(i)){
-        const snarePitch=kit.sideStick?37:38;
-        return{p:kick.has(i)&&grade>=4?[p(36),p(snarePitch)]:p(snarePitch),velocity:kit.sideStick?61:83};
-      }
-      return{p:p(36),velocity:i===0?88:kit.sideStick?70:80};
+      const hits=[];
+      if(kick.has(i)&&(!snare.has(i)||grade>=4))hits.push([p(36),swingRide?52:i===0?88:kit.sideStick?70:80]);
+      if(snare.has(i))hits.push([p(kit.sideStick?37:38),kit.sideStick?61:83]);
+      if(i===close)hits.push([p(44),53]);
+      if(!hits.length)return{r:1};
+      if(hits.length===1)return{p:hits[0][0],velocity:hits[0][1]};
+      return{p:hits.map(([pitch])=>pitch),velocities:hits.map(([,velocity])=>velocity)};
     });
     return {notes,bass};
   }
