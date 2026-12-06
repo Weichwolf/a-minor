@@ -2,6 +2,7 @@ AM.practicePatterns = (() => {
   const N=AM.notation,R=AM.practiceRhythm;
   const roles=['guitar','keys','bass','drums'],feels=['straight','swing','compound'];
   const prefix=0xf4,shortPrefix=0xf5;
+  const kitPrefix=0xf8;
   const section='B',bar=1;
 
   // One reserved seed range describes an original rhythm exercise. The four
@@ -36,6 +37,7 @@ AM.practicePatterns = (() => {
 
   function read(seed,profile){
     const tag=seed>>>24,short=tag===shortPrefix;
+    if(tag>=kitPrefix)return readKit(seed,profile);
     if(tag!==prefix&&!short)return null;
     const role=roles[(seed>>>20)&3],feel=feels[(seed>>>22)&3],rhythms=profile.rhythms[role];
     if(!feel||(feel!=='straight'&&profile.grade<5)||short&&(role==='drums'||profile.grade<2))return null;
@@ -58,8 +60,44 @@ AM.practicePatterns = (() => {
     return {role,feel,cells};
   }
 
+  // Three eighth-note lanes fit in the low bytes. The header selects
+  // straight/swing and a playable pair of hand voices.
+  function kitSeed(kick,snare,upper,feel='straight',kit=0){
+    if(![kick,snare,upper,kit].every(Number.isInteger)||[kick,snare,upper].some(n=>n<0||n>255)||kit<0||kit>3||
+      !['straight','swing'].includes(feel))throw Error('Invalid drum exercise');
+    return (((kitPrefix|kit|(feel==='swing'?4:0))<<24)|(upper<<16)|(snare<<8)|kick)>>>0;
+  }
+
+  function readKit(seed,profile){
+    const kit=(seed>>>24)&3,feel=(seed>>>26)&1?'swing':'straight';
+    const kick=seed&255,snare=(seed>>>8)&255,upper=(seed>>>16)&255;
+    if(feel==='swing'&&profile.grade<5||kit===1&&profile.grade<4||kit>=2&&profile.grade<3||
+      profile.grade<4&&(kick&snare&upper)||profile.grade===0&&(snare&0xaa))return null;
+    const notes=[],bass=[],cymbal=kit>=2?'D#3':'F#2',stick=kit===3?'C#2':'D2',kickVelocity=feel==='swing'?54:82;
+    for(let i=0;i<8;i++){
+      const bit=1<<i;
+      const top=upper&bit?kit===1&&i%2?'A#2':cymbal:null;
+      notes.push(top?{d:'e',p:top,velocity:i%2?47:59}:{d:'e',r:1});
+      const low=kick&bit,snap=snare&bit;
+      bass.push(low&&snap?{d:'e',p:['C2',stick],velocities:[kickVelocity,80]}:
+        low||snap?{d:'e',p:low?'C2':stick,velocity:low?kickVelocity:80}:{d:'e',r:1});
+    }
+    return {role:'drums',feel,kit:{notes,bass}};
+  }
+
+  function kitCandidate(seed,profile,feel){
+    const grade=profile.grade;
+    const kick=1|((seed>>>4)&(grade===0?0x32:0xb9));
+    const snare=0x44|((seed>>>11)&(grade<2?0:0x22));
+    let upper=0x55|((seed>>>17)&0xaa);
+    if(grade<4)upper&=~(kick&snare);
+    const kit=grade>=3&&((seed>>>23)&1)?2+((seed>>>25)&1):0;
+    return kitSeed(kick,snare,upper,feel,kit);
+  }
+
   function candidate(seed,role,profile,style){
     const feel=AM.practiceDesign.groove(profile.grade,style,seed/0x100000000);
+    if(role==='drums'&&feel!=='compound'&&seed%4===1)return kitCandidate(seed,profile,feel);
     const {shortest,triplets}=profile.rhythms[role];
     const pulse=feel==='compound'?[0,1,5,7,1,5]:shortest==='q'?[0,1,1,1]:[0,1,4,5,5,1,1,5];
     const subdivisions=feel==='compound'?[2,3,4,6]:feel==='straight'&&shortest==='s'?
@@ -91,5 +129,5 @@ AM.practicePatterns = (() => {
     return {notes,bass};
   }
 
-  return {seedFor,read,candidate,matches,percussion,section,bar};
+  return {seedFor,kitSeed,read,candidate,matches,percussion,section,bar};
 })();

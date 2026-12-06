@@ -76,6 +76,22 @@ test('advanced drum patterns couple an open hi-hat with foot closure and vary sw
  assert(drumEvents.some(n=>n.midi===53));
 });
 
+test('drum exercise seeds preserve independent cymbal, snare and bass drum lanes',()=>{
+ const seed=P.kitSeed(0b00001001,0b01000100,0b01010101,'swing',2);
+ assert.equal(P.read(seed,C.profiles[4]),null);
+ const {piece,bytes}=C.generate(5,seed,'lounge'),section=piece.sections.find(s=>s.name===P.section);
+ const bar=section.bars[P.bar],start=Math.round((section.startBeat+P.bar*4)*480);
+ const expected=[[0,36],[0,51],[480,38],[480,51],[800,36],[960,51],[1440,38],[1440,51]];
+ const sort=events=>events.sort(([t,p],[u,q])=>t-u||p-q);
+ const written=sort(Array.from(N.events({...bar.drumPart,swing:true}),n=>[Math.round(n.t*480),n.midi]));
+ assert.deepEqual(written,expected);
+ const heard=sort(Array.from(midi.decode(bytes).events.filter(e=>e.data[0]===(144|midi.channels.drums)&&e.data[2]&&e.tick>=start&&e.tick<start+1920),
+   e=>[e.tick-start,e.data[1]]));
+ assert.deepEqual(heard,expected);
+ const impossible=P.kitSeed(1,1,1);
+ assert.equal(P.read(impossible,C.profiles[2]),null);
+});
+
 test('the keyboard pedal is printed and follows the held harmony in MIDI',()=>{
  const {piece,bytes}=C.generate(4,1,'lounge');
  const bar=piece.sections.flatMap(s=>s.bars).find(b=>b.keys.pedal);

@@ -487,7 +487,7 @@ AM.practiceComposer = (() => {
         return finish({notes,bass,fillBeats});
       }
       const drumGroove=P.drums(arrangement(name).kit,bar,meter,grade,focus);
-      if(studyBar('drums',name,bar))return finish(Studies.percussion(study.cells,drumGroove));
+      if(studyBar('drums',name,bar))return finish(study.kit?clone(study.kit):Studies.percussion(study.cells,drumGroove));
       if(focus==='quarterHat'&&sourceName(name)==='A'&&bar===0)drumGroove.notes=R.pulse('q',4,'F#2');
       let lower;
       if(sourceName(name)==='A'&&bar===0&&time==='4/4'){
