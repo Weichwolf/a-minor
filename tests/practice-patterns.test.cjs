@@ -90,6 +90,50 @@ test('drum exercise seeds preserve independent cymbal, snare and bass drum lanes
  assert.deepEqual(heard,expected);
  const impossible=P.kitSeed(1,1,1);
  assert.equal(P.read(impossible,C.profiles[2]),null);
+ const compound=P.compoundKitSeed(0x041,0x208);
+ assert.equal(P.read(compound,C.profiles[4]),null);
+ const arranged=C.generate(5,compound,'blues').piece;
+ assert.equal(arranged.time,'12/8');
+ const voices=arranged.sections.find(s=>s.name===P.section).bars[P.bar].drumPart;
+ assert.deepEqual(Array.from(N.events(voices).filter(n=>n.midi===38),n=>n.t),[1.5,4.5]);
+});
+
+test('a seeded fill preserves its snare and tom order and respects the level for longer fills',()=>{
+ const short=P.fillSeed(0,[0,0,0,0,2,5,4,3]);
+ assert.equal(P.read(short,C.profiles[0]),null);
+ const piece=C.generate(1,short,'rock').piece,part=piece.sections.find(s=>s.name===P.section).bars[P.bar].drumPart;
+ assert.deepEqual(Array.from(N.events(part).filter(n=>n.t>=3),n=>n.midi),[38,48,45,43]);
+ const long=P.fillSeed(0,[2,2,5,5,2,4,3,6]);
+ assert.equal(P.read(long,C.profiles[2]),null);
+ assert(P.read(long,C.profiles[3]));
+});
+
+test('sixteenth-note coordination preserves all three lanes through a portable seed and saved score',()=>{
+ const slots=[5,0,4,2,6,0,5,0,7,0,1,0,6,2,4,0];
+ const seed=P.coordinationSeed(slots);
+ assert(seed>0xffffffff);
+ assert.equal(P.read(seed,C.profiles[3]),null);
+ assert.equal(Number(A.practice.link('drums',4,seed,'rock').split('/').at(-1)),seed);
+ const {piece,bytes}=C.generate(4,seed,'rock'),section=piece.sections.find(s=>s.name===P.section);
+ const start=Math.round((section.startBeat+P.bar*4)*480);
+ const result=Array(16).fill(0);
+ for(const e of midi.decode(bytes).events){
+  if(e.data[0]!==153||!e.data[2]||e.tick<start||e.tick>=start+1920)continue;
+  result[(e.tick-start)/120]|=e.data[1]===36?1:e.data[1]===42?4:2;
+ }
+ assert.deepEqual(result,slots);
+ piece.title='Practice';
+ assert.doesNotThrow(()=>A.bookmarks.validatePiece(piece));
+ const swung=P.coordinationSeed([5,0,4,4,2,4,6,0,4,4,0,2],'swing');
+ assert.equal(P.read(swung,C.profiles[4]),null);
+ const swingKit=P.read(swung,C.profiles[5]).kit;
+ assert(swingKit.bass.some(n=>n.tuplet&&n.r));
+ assert(swingKit.bass.some(n=>n.tupletEnd));
+ const foot=P.coordinationSeed([7,...Array(15).fill(0)],'straight','footHat');
+ const footKit=P.read(foot,C.profiles[4]).kit;
+ assert.deepEqual(Array.from(N.events(footKit),n=>n.midi),[49,36,44]);
+ const twoHands=P.coordinationSeed([6,...Array(15).fill(0)],'straight','middleTom');
+ assert.deepEqual(Array.from(N.events(P.read(twoHands,C.profiles[4]).kit),n=>n.midi),[45,38]);
 });
 
 test('the keyboard pedal is printed and follows the held harmony in MIDI',()=>{
@@ -105,4 +149,19 @@ test('the keyboard pedal is printed and follows the held harmony in MIDI',()=>{
  assert(pedal.some(e=>e.tick===to&&e.data[2]===0));
  piece.title='Practice';
  assert.doesNotThrow(()=>A.bookmarks.validatePiece(piece));
+});
+
+test('a written anticipation sustains across the next bar without restarting the note',()=>{
+ for(const [role,level,seed] of [['keys',4,22],['bass',4,4],['bass',5,2]]){
+  const {piece,bytes}=C.generate(level,seed,'lounge'),section=piece.sections.find(s=>s.name==='B');
+  const anticipation=G.part(section.bars[1],role).notes.at(-1);
+  const held=G.part(section.bars[2],role).notes[0],pitch=M.midi(held.p);
+  assert.equal(anticipation.tie,1);
+  assert.equal(anticipation.p,held.p);
+  assert.equal(held.d,'w');
+  const at=Math.round((section.startBeat+8)*480),channel=midi.channels[role];
+  const events=midi.decode(bytes).events.filter(e=>e.data[1]===pitch);
+  assert(!events.some(e=>e.data[0]===(144|channel)&&e.tick>=at&&e.tick<at+1920));
+  assert(events.some(e=>e.data[0]===(128|channel)&&e.tick===at+1920));
+ }
 });

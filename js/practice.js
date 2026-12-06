@@ -1,7 +1,7 @@
 AM.practice = (() => {
   const t=k=>AM.i18n.t(k),K='a-minor-practice',C=AM.practiceComposer,instruments=C.instruments;
   const labels={guitar:'guitarInstrument',keys:'keyboardInstrument',bass:'bassInstrument',drums:'drums'},title=i=>t(labels[i]),seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-  const validGrade=g=>Number.isInteger(g)&&g>=0&&g<=5,validSeed=s=>Number.isInteger(s)&&s>=0&&s<=0xffffffff;
+  const validGrade=g=>Number.isInteger(g)&&g>=0&&g<=5,validSeed=AM.practicePatterns.validSeed;
   const validStyle=s=>C.styles.includes(s),identifier=n=>'0x'+n.toString(16).padStart(8,'0').toUpperCase();
   const link=(i,g,n,style='rock')=>`#/practice/${i}/${g}/${style}/${identifier(n)}`;
   const pieceTitle=piece=>t('practicePiece')+' · '+t('style_'+piece.style)+' · '+t('difficulty')+' '+piece.grade+' · '+identifier(piece.seed);

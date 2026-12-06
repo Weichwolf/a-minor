@@ -8,7 +8,7 @@ AM.practiceComposer = (() => {
   const voicingCache=new Map(),romans=['I','II','III','IV','V','VI','VII'];
   function random(seed){let state=seed>>>0;return()=>{state+=0x6D2B79F5;let n=Math.imul(state^state>>>15,1|state);n^=n+Math.imul(n^n>>>7,61|n);return((n^n>>>14)>>>0)/4294967296;};}
   function settings(grade,seed,style='rock'){
-    if(!Number.isInteger(grade)||grade<0||grade>5||!Number.isInteger(seed)||seed<0||seed>0xffffffff||!availableStyles(grade).includes(style))throw Error('Invalid practice settings');
+    if(!Number.isInteger(grade)||grade<0||grade>5||!Studies.validSeed(seed)||!availableStyles(grade).includes(style))throw Error('Invalid practice settings');
     const rng=random(seed),pick=xs=>xs[Math.floor(rng()*xs.length)],profile=profiles[grade];
     const modes=style==='blues'?(grade===1?['minorPentatonic']:grade<4?['minorBlues']:['minorBlues','majorBlues']):
       style==='rock'?['major','major','aeolian','minorPentatonic','mixolydian','majorPentatonic']:style==='lounge'?['major','dorian','aeolian','majorPentatonic']:
@@ -35,7 +35,7 @@ AM.practiceComposer = (() => {
   function generate(grade,seed,style='rock'){
     const {rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe,study}=settings(grade,seed,style);
     const studyBar=(role,name,bar)=>Studies.matches(study,role,name,bar);
-    const blues=style==='blues',melodyIv=M.SCALES[scale].iv,motifPlan=T.plan(grade,seed,style),accent=motifPlan.accent;
+    const blues=style==='blues',melodyIv=M.SCALES[scale].iv,motifPlan=T.plan(grade,seed>>>0,style),accent=motifPlan.accent;
     const tempoRange=D.tempoRange(grade,style,time,swing),quarterTempo=tempoRange[0]+Math.floor(rng()*(tempoRange[1]-tempoRange[0]+1)),tempo=Math.round(quarterTempo/meter.q*100)/100;
     const length=pick(profile.sectionLengths);
     const navigation=grade===5&&Object.values(roleFocus).includes('navigation')?(blues?'DC':pick(['DC','DS','Fine'])):null;
@@ -487,7 +487,7 @@ AM.practiceComposer = (() => {
         return finish({notes,bass,fillBeats});
       }
       const drumGroove=P.drums(arrangement(name).kit,bar,meter,grade,focus);
-      if(studyBar('drums',name,bar))return finish(study.kit?clone(study.kit):Studies.percussion(study.cells,drumGroove));
+      if(studyBar('drums',name,bar))return finish(study.kit?clone(study.kit):Studies.percussion(study.cells,drumGroove,{grade,fill:fillFocus||grade>=3}));
       if(focus==='quarterHat'&&sourceName(name)==='A'&&bar===0)drumGroove.notes=R.pulse('q',4,'F#2');
       let lower;
       if(sourceName(name)==='A'&&bar===0&&time==='4/4'){
@@ -531,6 +531,18 @@ AM.practiceComposer = (() => {
       end.drumPart={notes:R.held(cymbal,time),bass:R.held(kick,time)};
       for(const bar of [lead,end])bar.drums=N.events({...bar.drumPart,time,swing}).map(({t,midi,dur,velocity})=>({t,midi,dur,velocity:velocity??85}));
     }
+    if(grade===4&&time==='4/4'&&style==='lounge'&&roleFocus.keys==='ties'&&!studyBar('keys','B',1)){
+      const [,lead,held]=sectionsByName.B;
+      const before=(lead.harmony.changes?.at(-1)?.h??lead.harmony).pcs;
+      const common=held.harmony.pcs.find(pc=>before.includes(pc));
+      const last=lead.keys.notes.at(-1),shorter={q:'e','q.':'q',h:'q.'}[last.d];
+      if(common!==undefined&&!held.harmony.changes&&(shorter||last.d==='e')){
+        const p=spellChord(lowest(common,60),held.harmony);
+        if(shorter)last.d=shorter;else lead.keys.notes.pop();
+        lead.keys.notes.push({d:'e',p,tie:1});
+        held.keys={notes:R.held(p,time),bass:R.held('C3',time,true)};
+      }
+    }
     if(time==='4/4'&&grade>=4&&['syncopatedBass','shuffleBass'].includes(roleFocus.bass)&&!studyBar('bass','B',1)){
       const [,pickup,arrival]=sectionsByName.B;
       const lead=pickup.bass.at(-1),tonic=lowest(arrival.harmony.rootPc,28);
@@ -539,8 +551,8 @@ AM.practiceComposer = (() => {
         // The next root arrives an eighth early and keeps sounding on the downbeat.
         if(lead.d==='q')lead.d='e';else pickup.bass.pop();
         pickup.bass.push({d:'e',p,s,tie:1});
-        if(arrangement('B').bass==='space'||arrangement('B').bass==='pedal')arrival.bass=R.held(p,time).map(n=>({...n,s}));
-        else Object.assign(arrival.bass[0],{p,s,r:0});
+        if(!arrival.harmony.changes&&['doom','lounge'].includes(style))arrival.bass=R.held(p,time).map(n=>({...n,s}));
+        else{arrival.bass[0]={...arrival.bass[0],p,s};delete arrival.bass[0].r;}
       }
     }
     for(const role of ['guitar','keys'])if(roleFocus[role]==='ties'||
@@ -622,5 +634,5 @@ AM.practiceComposer = (() => {
 
     return{piece,score:piece,bytes:AM.practiceGenerator.encode(piece)};
   }
-  return{styles,availableStyles,styleForGrade,styleGrade,instruments,profiles,generate,selectionFor:(grade,seed,style)=>{const s=settings(grade,seed,style),motif=T.plan(grade,seed,style);return{focus:s.roleFocus,key:s.key,family:motif.family,rhythm:s.rhythmicFigure,recipe:s.recipe.id};},focusFor:(grade,seed,style)=>settings(grade,seed,style).roleFocus};
+  return{styles,availableStyles,styleForGrade,styleGrade,instruments,profiles,generate,selectionFor:(grade,seed,style)=>{const s=settings(grade,seed,style),motif=T.plan(grade,seed>>>0,style);return{focus:s.roleFocus,key:s.key,family:motif.family,rhythm:s.rhythmicFigure,recipe:s.recipe.id};},focusFor:(grade,seed,style)=>settings(grade,seed,style).roleFocus};
 })();

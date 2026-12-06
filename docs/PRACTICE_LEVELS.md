@@ -19,6 +19,8 @@ Neue Schwerpunkte ergänzen die grundlegenden Bausteine. Drum-Sechzehntel in Stu
 
 Der Generator variiert auch einzelne rhythmische Phrasen einer Stimme innerhalb des Stücks. Viertel, Achtel, Sechzehntel und Triolen richten sich nach dem jeweiligen Instrumentprofil. In höheren Stufen kommen unter anderem ein Hi-Hat-Tritt nach dem Öffnen, Swing auf dem Ride, vorgezogene Grundtöne mit Überbindung und sparsame Pedalübungen über gleichbleibender Harmonie hinzu. Kurze Klavierakkorde erhalten Platz zum Absetzen.
 
+Die Schlagzeugstudien kombinieren Bassdrum, Snare, Toms und Becken auf unabhängigen Rhythmusstimmen. Frühe Stufen beginnen mit einzelnen Einsätzen und kurzen Fills. Spätere Stufen verbinden beide Hände mit der Bassdrum und führen zusätzliche Hi-Hat-Fußtritte, geschwungene Achtel und zusammengesetzte Pulse ein. Die Übungs-URL legt auch diese Varianten fest.
+
 ## Umfang und Spieldauer
 
 | Stufe | Max. Vorzeichen | Max. Bund im Saitenmodell | Zielspieldauer | Abschnittslänge | Neu verfügbare Stile |

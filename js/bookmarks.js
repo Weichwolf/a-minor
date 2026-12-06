@@ -6,7 +6,7 @@ AM.bookmarks = (() => {
   function validatePiece(p){
     // Saved scores keep their original notes; former guitar focus names remain readable.
     const guitarFocusAliases={triadStrum:'triadArpeggio',majorMinorStrum:'majorMinorArpeggio',seventhStrum:'seventhArpeggio',syncopatedStrum:'syncopatedPower',fifthSixth:'fifthSixthLine'};
-    if(!p||!Number.isInteger(p.grade)||p.grade<0||p.grade>5||!Number.isInteger(p.seed)||p.seed<0||p.seed>0xffffffff||
+    if(!p||!Number.isInteger(p.grade)||p.grade<0||p.grade>5||!AM.practicePatterns.validSeed(p.seed)||
       !string(p.id,100)||!string(p.title,200)||!Object.hasOwn(M.SCALES,p.scale)||!Object.hasOwn(M.KEYS,p.key)||p.root!==p.key.replace(/m$/,'')||
       !Number.isFinite(p.tempo)||p.tempo<30||p.tempo>300||!Number.isInteger(p.maxFret)||p.maxFret<0||p.maxFret>24||
       !Array.isArray(p.sections)||!p.sections.length||p.sections.length>64||!string(p.form,128))fail();
