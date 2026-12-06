@@ -55,6 +55,7 @@ AM.bookmarks = (() => {
         voice(b.bass,meter.len,'bass');
         voice(b.drumPart?.notes,meter.len,'drums');voice(b.drumPart?.bass,meter.len,'drums');
         if(b.keys.inner)voice(b.keys.inner,meter.len,'keys');
+        if(b.keys.pedal!==undefined&&(b.keys.pedal!==true||p.grade<4||p.time!=='4/4'))fail();
         if(!Array.isArray(b.drums)||b.drums.length>96)fail();
         for(const n of b.drums)if(!Number.isFinite(n.t)||n.t<0||!Number.isFinite(n.dur)||n.dur<=0||n.t+n.dur>meter.len+1e-9||!Number.isInteger(n.midi)||n.midi<0||n.midi>127||!Number.isInteger(n.velocity)||n.velocity<1||n.velocity>127)fail();
         for(const role of ['guitar','keys','bass','drums'])if(!Number.isInteger(b.dynamics?.[role])||b.dynamics[role]<12||b.dynamics[role]>110)fail();

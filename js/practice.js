@@ -20,7 +20,9 @@ AM.practice = (() => {
     // the URL still determines every note without depending on this history.
     for(let attempt=0;attempt<1024;attempt++){
       if(attempt>=256&&best?.count===least)break;
-      const candidate=(start+Math.imul(attempt,0x9e3779b9))>>>0;if(candidate===current)continue;
+      const trial=(start+Math.imul(attempt,0x9e3779b9))>>>0;
+      const candidate=attempt%8===0?AM.practicePatterns.candidate(trial,instrument,C.profiles[grade],style):trial;
+      if(candidate===current)continue;
       const meta=C.selectionFor(grade,candidate,style),focus=meta.focus[instrument],count=counts[focus],variety=cost(meta);
       if(!best||count<best.count||count===best.count&&variety<best.variety)best={seed:candidate,focus,count,variety,meta};
     }

@@ -17,6 +17,8 @@ Die Profile stehen in [practice-curriculum.json](../data/practice-curriculum.jso
 
 Neue Schwerpunkte ergänzen die grundlegenden Bausteine. Drum-Sechzehntel in Stufe 1 verlangen beispielsweise keine Keyboard-Sechzehntel derselben Stufe. Gitarrenmelodien, Riffs und Arpeggien sind einstimmig; gleichzeitige Gitarrenanschläge bestehen aus Grundton und reiner Quinte. Keyboard behält vollständige Akkorde und seine eigenen Handprofile. Soloabschnitte sind ausnotiert.
 
+Der Generator variiert auch einzelne rhythmische Phrasen einer Stimme innerhalb des Stücks. Viertel, Achtel, Sechzehntel und Triolen richten sich nach dem jeweiligen Instrumentprofil. In höheren Stufen kommen unter anderem ein Hi-Hat-Tritt nach dem Öffnen, Swing auf dem Ride, vorgezogene Grundtöne mit Überbindung und sparsame Pedalübungen über gleichbleibender Harmonie hinzu. Kurze Klavierakkorde erhalten Platz zum Absetzen.
+
 ## Umfang und Spieldauer
 
 | Stufe | Max. Vorzeichen | Max. Bund im Saitenmodell | Zielspieldauer | Abschnittslänge | Neu verfügbare Stile |

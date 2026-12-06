@@ -1,5 +1,6 @@
 AM.practiceComposer = (() => {
   const M=AM.music,N=AM.notation,R=AM.practiceRhythm,T=AM.practiceMotifs,D=AM.practiceDesign,P=AM.practiceRecipes,clone=x=>JSON.parse(JSON.stringify(x));
+  const Studies=AM.practicePatterns;
   const profiles=AM.practiceCurriculum,styles=[...profiles[5].styles],instruments=['guitar','keys','bass','drums'];
   const availableStyles=grade=>profiles[grade]?.styles??[];
   const styleForGrade=(grade,style)=>availableStyles(grade).includes(style)?style:'rock';
@@ -17,7 +18,8 @@ AM.practiceComposer = (() => {
     const keys=Object.keys(M.KEYS).filter(k=>k.endsWith('m')!==major&&Math.abs(M.KEYS[k])<=maxSignature);
     const previousMax=profiles[Math.max(0,grade-1)].maxSignature,newKeys=keys.filter(k=>Math.abs(M.KEYS[k])>previousMax),knownKeys=keys.filter(k=>Math.abs(M.KEYS[k])<=previousMax);
     const key=pick(newKeys.length&&rng()<.5?newKeys:knownKeys),root=key.replace(/m$/,''),iv=M.SCALES[harmonyScale].iv;
-    const groove=D.groove(grade,style,grade===5?rng():0);
+    const study=Studies.read(seed,profile),grooveRoll=grade===5?rng():0;
+    const groove=study?.feel??D.groove(grade,style,grooveRoll);
     const melodicSkills=['melodyReading','melodicRiff','pickedArpeggio','triadArpeggio','majorMinorArpeggio','seventhArpeggio','fifthSixthLine'];
     const roleFocus=Object.fromEntries(instruments.map(role=>{
       let choices=profile.skills[role].filter(f=>groove==='compound'?!/shuffle|swing/i.test(f):groove==='swing'?!/compound/i.test(f):!/compound|shuffle|swing/i.test(f));
@@ -27,11 +29,12 @@ AM.practiceComposer = (() => {
     }));
     const recipe=P.select(style,seed),styleSalt=Math.imul(styles.indexOf(style)+1,0x9e3779b9);
     const rhythmicFigure=['pulse','paired','space'][Math.floor(random((seed^styleSalt^0x51ed270b)>>>0)()*3)];
-    const time=groove==='compound'?'12/8':groove!=='swing'&&style==='progressive'&&grade>=4&&rng()<.3?pick(['5/8','7/8']):'4/4',meter=M.meter(time),swing=groove==='swing'&&time==='4/4';
-    return{rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe};
+    const time=groove==='compound'?'12/8':!study&&groove!=='swing'&&style==='progressive'&&grade>=4&&rng()<.3?pick(['5/8','7/8']):'4/4',meter=M.meter(time),swing=groove==='swing'&&time==='4/4';
+    return{rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe,study};
   }
   function generate(grade,seed,style='rock'){
-    const {rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe}=settings(grade,seed,style);
+    const {rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe,study}=settings(grade,seed,style);
+    const studyBar=(role,name,bar)=>Studies.matches(study,role,name,bar);
     const blues=style==='blues',melodyIv=M.SCALES[scale].iv,motifPlan=T.plan(grade,seed,style),accent=motifPlan.accent;
     const tempoRange=D.tempoRange(grade,style,time,swing),quarterTempo=tempoRange[0]+Math.floor(rng()*(tempoRange[1]-tempoRange[0]+1)),tempo=Math.round(quarterTempo/meter.q*100)/100;
     const length=pick(profile.sectionLengths);
@@ -203,6 +206,7 @@ AM.practiceComposer = (() => {
       return theme;
     }
     function partPattern(role,name,bar){
+      if(studyBar(role,name,bar))return clone(study.cells);
       const texture=sectionPlans[name][role],preset=arrangement(name),focused=sourceName(name)===focusSections[role];
       let pattern=focused?motif[role][bar%2]:P.rhythm(['chords','power'].includes(texture)?preset.chords:preset.line,bar,meter,profile.rhythms[role]);
       if(!focused&&recipe.motion==='call'&&texture==='melody'&&name!=='O'){
@@ -273,7 +277,7 @@ AM.practiceComposer = (() => {
         const recovery=sorted.filter(m=>Math.abs(m-previous)<=4&&(m-previous)*lastLeap<0);
         const midi=Math.abs(lastLeap)>5&&!arrival&&recovery.length?recovery[0]:sorted[0];lastLeap=midi-previous;notes.push({...n,p:spellChord(midi,current),...(grade>=2&&i===0?{accent:1}:{})});previous=midi;at+=N.dur(n.d);
       }
-      const phrase=bluesPhrase(notes,bar,role),last=phrase.findLast(n=>!n.r);
+      const phrase=studyBar(role,name,bar)?notes:bluesPhrase(notes,bar,role),last=phrase.findLast(n=>!n.r);
       if(last)melodicHistory.set(historyKey,M.midi(last.p));return phrase;
     }
     function bluesPhrase(notes,bar,role){
@@ -308,7 +312,7 @@ AM.practiceComposer = (() => {
         attacks++;
         return{p:spellChord(tones[index%tones.length],current)};
       });
-      return texture==='arpeggio'?notes:bluesPhrase(notes,bar,role);
+      return texture==='arpeggio'||studyBar(role,name,bar)?notes:bluesPhrase(notes,bar,role);
     }
     function guitarPart(h,name,bar){
       const focus=roleFocus.guitar,planned=sectionPlans[name].guitar;
@@ -319,7 +323,7 @@ AM.practiceComposer = (() => {
       if(texture==='rest')return{texture,notes:R.held('E2',time,true),bass:R.held('E2',time,true)};
       if(texture!=='power'){
         const register=texture==='melody'?lowest(M.rootPc(root),grade>=3&&sourceName(name)==='B'?53:48):48;
-        const notes=figure(h,name,bar,'guitar',register,texture,fallback?pulsePattern(grade===0?'q':'e'):partPattern('guitar',name,bar));
+        const notes=figure(h,name,bar,'guitar',register,texture,fallback&&!studyBar('guitar',name,bar)?pulsePattern(grade===0?'q':'e'):partPattern('guitar',name,bar));
         return{texture,notes:notes.map(n=>{if(n.r)return n;const pos=M.position(M.midi(n.p),{maxFret:profile.maxFret});if(!pos)throw Error('Unplayable guitar melody');return{...n,s:pos.s};}),bass:R.held('E2',time,true)};
       }
       const voicing=guitarPower(h),notes=voiced(partPattern('guitar',name,bar),h,(current,i,n)=>{
@@ -334,6 +338,17 @@ AM.practiceComposer = (() => {
       const texture=sectionPlans[name].keys,melody=texture!=='chords';
       let notes=melody?figure(h,name,bar,'keys',texture==='melody'?(grade===0?lowest(M.rootPc(root),60):70):60,texture):voiced(partPattern('keys',name,bar),h,current=>({p:keyVoicing(current,70)}));
       let bass;
+      if(studyBar('keys',name,bar)){
+        const lower=clone(study.cells),first=lower.findIndex(n=>!n.r);
+        bass=voiced(lower.map((n,i)=>grade>0&&i===first?n:{...n,r:1}),h,current=>({p:spellChord(lowest(current.rootPc,36),current)}));
+        return {notes,bass};
+      }
+      if(grade>=4&&time==='4/4'&&style==='lounge'&&focus==='independentHands'&&name===focusSections.keys&&bar%4===2&&!h.changes){
+        const [low,middle,high]=keyVoicing(h,67,3);
+        // Keep one harmony under the pedal and leave room to lift it at the barline.
+        return {notes:[{p:low,d:'q'},{p:middle,d:'q'},{p:high,d:'q'},{r:1,d:'q'}],
+          bass:R.held(spell(lowest(h.rootPc,36)),time),pedal:true};
+      }
       if(grade===0)bass=R.held('C3',time,true);
       else if(grade===1&&melody&&/leftTriads|melodyOver/.test(focus)||grade>=3&&melody){
         const ps=keyVoicing(h,49),independent=grade>=4&&/independentHands|swingComping/.test(focus)&&sourceName(name)===focusSections.keys,pattern=grade===1||grade===3?(h.changes?R.pulse('h',2,ps):R.held(ps,time)):independent?R.generate({...profile.rhythms.keys,shortest:swing?'e':profile.rhythms.keys.shortest,triplets:false},{rng,length:meter.len,restChance:.2,required:swing?'e':'s'}):partPattern('keys',name,bar);bass=voiced(pattern,h,current=>({p:keyVoicing(current,49)}));
@@ -345,6 +360,11 @@ AM.practiceComposer = (() => {
         const leftTurn=bar%2===1;
         if(leftTurn){bass=line(h,name,bar,'keys',49);notes=R.held('C4',time,true);}
         else{notes=line(h,name,bar,'keys',70);bass=R.held('C3',time,true);}
+        if(grade===1&&bar%4===2){
+          const [lower,upper]=keyVoicing(h,67,3),low=spellChord(lowest(h.rootPc,36),h);
+          notes=[{r:1,d:'q'},{p:lower,d:'q'},{r:1,d:'q'},{p:upper,d:'q'}];
+          bass=[{p:low,d:'q'},{r:1,d:'q'},{p:low,d:'q'},{r:1,d:'q'}];
+        }
       }
       if(focus==='chromaticColour'&&sourceName(name)===focusSections.keys&&notes.some(n=>!n.r)){
         const i=notes.findLastIndex(n=>!n.r),target=notes[i],ps=[].concat(target.p),top=M.midi(ps.at(-1)),scalePcs=M.scalePcs(root,scale);
@@ -381,7 +401,7 @@ AM.practiceComposer = (() => {
     function bassPart(h,name,bar,nextHarmony){
       const focus=roleFocus.bass,focused=sourceName(name)==='A'&&bar%4<2||name==='S'&&featured==='bass';
       const cell=arrangement(name).bass,support=!focused&&sectionPlans[name].bass==='support';
-      const pattern=focused||focus==='rootQuarters'?clone(motif.bass[bar%2]):P.rhythm(cell,bar,meter,profile.rhythms.bass);
+      const pattern=studyBar('bass',name,bar)?clone(study.cells):focused||focus==='rootQuarters'?clone(motif.bass[bar%2]):P.rhythm(cell,bar,meter,profile.rhythms.bass);
       let last=previousBass;
       return voiced(pattern,h,(current,i,n,at)=>{
         let bm=lowest(current.rootPc,28);
@@ -444,6 +464,11 @@ AM.practiceComposer = (() => {
         fill=boundary&&(sourceName(name)===(fillFocus?'A':'B')||grade>=2&&sourceName(name)==='C')||name==='S'&&featured==='drums'&&bar%2===1;
       const cacheKey=name+':'+(fill?'fill':bar===0?'entry':bar%4),finish=part=>{grooveCache.set(cacheKey,clone(part));return part;};
       if(grooveCache.has(cacheKey))return clone(grooveCache.get(cacheKey));
+      if(style==='rock'&&name==='A'&&bar===1&&['quarterHat','eighthHat','accentSixteenths','cymbalChanges','tripletFill'].includes(focus)){
+        const value=meter.compound?'q.':focus==='quarterHat'?'q':'e',pitch=grade>=4?'D#3':'F#2';
+        const notes=pulsePattern(value).map((n,i)=>({...n,p:pitch,velocity:i%2?41:56}));
+        return finish({notes,bass:R.held('C2',time,true)});
+      }
       if(focus==='stops'&&bar%4===2){
         // A shared quarter-rest before the fill is an actual ensemble break
         // in the drum part, not merely a rest somewhere in one voice.
@@ -462,6 +487,7 @@ AM.practiceComposer = (() => {
         return finish({notes,bass,fillBeats});
       }
       const drumGroove=P.drums(arrangement(name).kit,bar,meter,grade,focus);
+      if(studyBar('drums',name,bar))return finish(Studies.percussion(study.cells,drumGroove));
       if(focus==='quarterHat'&&sourceName(name)==='A'&&bar===0)drumGroove.notes=R.pulse('q',4,'F#2');
       let lower;
       if(sourceName(name)==='A'&&bar===0&&time==='4/4'){
@@ -496,19 +522,46 @@ AM.practiceComposer = (() => {
       return remember(name,{time,key,chord:[h,...(h.changes||[]).map(c=>c.h)].map(h=>h.chord).join('→'),harmony:{...h,roman:[h,...(h.changes||[]).map(c=>c.h)].map(h=>h.roman).join('→')},guitar,keys,bass,drumPart,swing,dynamics:{guitar:sectionPlans[name].lead==='guitar'?86:68,keys:sectionPlans[name].lead==='keys'?84:64,bass:sectionPlans[name].bass==='support'?70:78,drums:sectionPlans[name].drums==='lightGroove'?71:85},
         drums:N.events({...drumPart,time,swing}).map(n=>({t:n.t,midi:n.midi,dur:n.dur,velocity:n.velocity??85}))});
     });}
-    if(grade>=4)for(const role of ['guitar','keys'])if(roleFocus[role]==='ties'){
+    if(grade===4&&time==='4/4'&&['doom','gothic'].includes(style)&&roleFocus.drums==='cymbalChanges'){
+      const closing=sectionsByName[order.at(-1)];
+      const [lead,end]=closing.slice(-2);
+      const cymbal='C#3',kick='C2';
+      lead.drumPart={notes:[{d:'h.',r:1},{d:'q',p:cymbal,tie:1,velocity:73}],
+        bass:[{d:'q',p:kick,velocity:87},{d:'h',r:1},{d:'q',p:kick,tie:1,velocity:82}]};
+      end.drumPart={notes:R.held(cymbal,time),bass:R.held(kick,time)};
+      for(const bar of [lead,end])bar.drums=N.events({...bar.drumPart,time,swing}).map(({t,midi,dur,velocity})=>({t,midi,dur,velocity:velocity??85}));
+    }
+    if(time==='4/4'&&grade>=4&&['syncopatedBass','shuffleBass'].includes(roleFocus.bass)&&!studyBar('bass','B',1)){
+      const [,pickup,arrival]=sectionsByName.B;
+      const lead=pickup.bass.at(-1),tonic=lowest(arrival.harmony.rootPc,28);
+      const p=spellChord(tonic,arrival.harmony),s=M.position(tonic,{tuning:M.BASS_TUNING,maxFret:profile.maxFret}).s;
+      if(['q','e'].includes(lead.d)&&pickup.harmony.rootPc!==arrival.harmony.rootPc){
+        // The next root arrives an eighth early and keeps sounding on the downbeat.
+        if(lead.d==='q')lead.d='e';else pickup.bass.pop();
+        pickup.bass.push({d:'e',p,s,tie:1});
+        if(arrangement('B').bass==='space'||arrangement('B').bass==='pedal')arrival.bass=R.held(p,time).map(n=>({...n,s}));
+        else Object.assign(arrival.bass[0],{p,s,r:0});
+      }
+    }
+    for(const role of ['guitar','keys'])if(roleFocus[role]==='ties'||
+      grade===5&&['melodyReading','independentHands'].includes(roleFocus[role])||
+      grade===1&&role==='guitar'&&roleFocus.guitar==='melodyReading'){
       let hasTie=false;
+      const tieRoll=roleFocus[role]==='ties'?()=>rng()<.65:()=>true;
       for(const name of names){
         const bs=sectionsByName[name];for(let i=0;i<bs.length-1;i++){const last=bs[i][role].notes.at(-1),first=bs[i+1][role].notes[0];
+          if(grade===1&&hasTie)break;
+          if(studyBar(role,name,i)||studyBar(role,name,i+1))continue;
           // Do not overwrite the composed resolution with the preceding chord.
           if(name===order.at(-1)&&i===bs.length-2)continue;
           if(role==='guitar'&&bs[i].guitar.texture!==bs[i+1].guitar.texture)continue;
+          if(role==='keys'&&(roleFocus.guitar==='rhythmChart'||[bs[i].keys,bs[i+1].keys].some(part=>part.inner||part.pedal)))continue;
           if(names.includes(sourceName(name)+'′')&&i===bs.length-3)continue;
           if(last&&!last.r&&![].concat(last.p).every(p=>bs[i+1].harmony.pcs.includes(M.pc(M.midi(p)))))continue;
-          if(last&&!last.r&&first&&!first.r&&rng()<.65){last.tie=1;delete last.palmMute;delete last.staccato;first.p=clone(last.p);delete first.accent;delete first.staccato;if(role==='guitar')first.s=clone(last.s);hasTie=true;}
+          if(last&&!last.r&&first&&!first.r&&tieRoll()){last.tie=1;delete last.palmMute;delete last.staccato;first.p=clone(last.p);delete first.accent;delete first.staccato;if(role==='guitar')first.s=clone(last.s);hasTie=true;}
         }
       }
-      if(!hasTie){
+      if(!hasTie&&roleFocus[role]==='ties'){
         // Rearticulation across a chord change would spoil the new harmony.
         // Spell a held value as a tied pair inside the learning phrase instead.
         const shorter={w:'h',h:'q',q:'e',e:'s'},bars=sectionsByName[focusSections[role]];
@@ -524,7 +577,9 @@ AM.practiceComposer = (() => {
     // Common notation devices are authored from our own music.
     if(roleFocus.guitar==='rhythmChart')for(const name of names){
       if(name==='O')continue;
-      const bs=sectionsByName[name],eligible=i=>i>0&&bs[i-1].guitar.texture==='power'&&!(bs.length===8&&[3,6,7].includes(i))&&!(name===order.at(-1)&&i>=bs.length-2);
+      const bs=sectionsByName[name],eligible=i=>i>0&&!(study&&name===Studies.section&&i===Studies.bar)&&
+        !bs[i-1].bass.at(-1).tie&&!bs[i].bass.at(-1).tie&&
+        bs[i-1].guitar.texture==='power'&&!(bs.length===8&&[3,6,7].includes(i))&&!(name===order.at(-1)&&i>=bs.length-2);
       let i=bs.findIndex((bar,i)=>eligible(i)&&bar.guitar.texture==='power'&&(!blues||bar.chord===bs[i-1].chord));
       // A diminished passing harmony may separate every pair of power bars.
       // Prolong a playable harmony locally so the chosen reading technique
@@ -549,7 +604,14 @@ AM.practiceComposer = (() => {
     const fitted=AM.practicePhrasing.fitTempo(piece,tempoRange);
     // Tempo is measured against the actual written parts before the final
     // duration plan; a demanding part must not be sped up to meet a length.
-    planned=D.form({...formOptions,range:[Math.min(tempoRange[0],fitted.tempoCeiling),fitted.tempoCeiling],requested:piece.quarterTempo});
+    const lower=Math.min(tempoRange[0],fitted.tempoCeiling);
+    const fitForm=min=>D.form({...formOptions,range:[min,fitted.tempoCeiling],requested:piece.quarterTempo});
+    planned=fitForm(lower);
+    if(blues&&Math.abs(planned.duration/profile.durationSeconds-1)>profile.durationTolerance){
+      // A full chorus can fall just outside the duration window at both ends.
+      // Allow a slightly slower complete form while respecting the speed ceiling.
+      planned=fitForm(Math.max(30,lower-2));
+    }
     let finalNumber=0,finalBeat=0;
     piece.sections=planned.order.map(name=>{const original=sections.find(s=>s.name===name),bars=clone(original.bars).map(b=>({...b,number:++finalNumber}));const section={...original,bars,startBar:finalNumber-bars.length+1,startBeat:finalBeat};finalBeat+=bars.length*meter.len;return section;});
     piece.form=planned.order.join('');piece.bars=finalNumber;piece.quarterTempo=planned.tempo;piece.tempo=Math.round(planned.tempo/meter.q*100)/100;
