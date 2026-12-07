@@ -65,7 +65,7 @@ try {
         const from = sequence.markers.find(marker => marker.label === section)?.t ?? 0;
         const tracks = await stems(midi.decode(midi.excerpt(sequence, {from, to: Math.min(from + 8, sequence.duration)})));
         const measurements = await page.evaluate(async ({tracks, roles, rate, drumGain}) => {
-          const {createPracticeMix, createPeakCompressor} = window.practiceDSP;
+          const {createPracticeMix, createPeakCompressor, createPeakCeiling} = window.practiceDSP;
           const decode = encoded => new Float32Array(Uint8Array.from(atob(encoded), char => char.charCodeAt(0)).buffer);
           const pcm = tracks.map(stereo => stereo.map(decode));
           const audioLength = pcm[0][0].length;
@@ -87,14 +87,15 @@ try {
             const stereoPairs = full ? 3 + 2 * roles.length : 1;
             const context = new OfflineAudioContext(2 * stereoPairs, length, rate);
             const limiter = createPeakCompressor(context);
+            const ceiling = createPeakCeiling(context);
             const masterOut = context.createGain();
             const graph = createPracticeMix(context, masterOut, drumGain);
             graph.setArrangement(arrangement);
-            masterOut.connect(limiter);
+            masterOut.connect(limiter).connect(ceiling);
             const channels = context.createChannelMerger(2 * stereoPairs);
-            const taps = [limiter];
+            const taps = [ceiling];
             if (full) {
-              taps.push(graph.sum, masterOut);
+              taps.push(graph.sum, graph.masterOutput);
               for (const {input, output} of Object.values(graph.strips)) taps.push(input, output);
             }
             for (const [i, node] of taps.entries()) {

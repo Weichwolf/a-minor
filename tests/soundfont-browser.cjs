@@ -14,6 +14,30 @@ module.exports=async(browser,base)=>{
   await page.waitForFunction(()=>attacks.filter(n=>n.channel===3).length>=4);assert.equal(await page.evaluate(()=>attacks.filter(n=>n.channel===9&&n.midiNote===37).length),1,'count-in occurs once');await page.evaluate(()=>AM.audio.silence());
   assert.equal(requests.length,1,'bank load is shared and cached');
 
+  const outputLevels=await page.evaluate(async()=>{
+    const {createPracticeMix,createPeakCompressor,createPeakCeiling}=await import('/js/practice-mix.mjs');
+    async function peak(arrangement,amplitude,input='sum'){
+      const context=new OfflineAudioContext(2,12000,24000);
+      const limiter=createPeakCompressor(context);
+      limiter.connect(createPeakCeiling(context)).connect(context.destination);
+      const graph=createPracticeMix(context,limiter,2);
+      graph.setArrangement(arrangement);
+      const signal=new ConstantSourceNode(context,{offset:amplitude});
+      signal.connect(graph[input]);
+      signal.start();
+      const buffer=await context.startRendering();
+      return buffer.getChannelData(0).reduce((max,x)=>Math.max(max,Math.abs(x)),0);
+    }
+    return {
+      band:await peak('band',.002),solo:await peak('solo',.002),
+      max:await peak('band',2),
+      bandCount:await peak('band',.02,'countIn'),soloCount:await peak('solo',.02,'countIn')
+    };
+  });
+  assert(Math.abs(20*Math.log10(outputLevels.band/outputLevels.solo)-19)<.1,'band gain raises the level after the master compressor');
+  assert(outputLevels.max<=10**(-1/20)+1e-6&&outputLevels.max>=10**(-2/20),'band output stays near the ceiling on overload');
+  assert.equal(outputLevels.bandCount,outputLevels.soloCount,'band gain leaves the count-in level unchanged');
+
   await page.goto(base+'/#/practice/keys/5/doom/0x5EEC6550');
   await page.waitForSelector('#repertoire-piece[data-ready]');
   await page.uncheck('#rep-count');
@@ -22,7 +46,7 @@ module.exports=async(browser,base)=>{
   await listen.click();
   await page.waitForFunction(()=>AM.soundfont.engine.practice);
   await page.evaluate(()=>{
-    const {context,practice,limiter}=AM.soundfont.engine;
+    const {context,practice,peakCeiling}=AM.soundfont.engine;
     const rmsOf=node=>{
       const analyser=context.createAnalyser();
       node.connect(analyser);
@@ -36,7 +60,7 @@ module.exports=async(browser,base)=>{
     window.countInRms=rmsOf(practice.countIn);
     window.masterRms=rmsOf(practice.masterCompressor);
     window.practiceOutputRms=rmsOf(practice.output);
-    window.outputRms=rmsOf(limiter);
+    window.outputRms=rmsOf(peakCeiling);
   });
   const roles=['keys','bass','guitar','drums'];
   for(const role of roles)await page.waitForFunction(role=>stripMeters[role]()>.0001,role);

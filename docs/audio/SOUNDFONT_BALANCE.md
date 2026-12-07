@@ -20,9 +20,12 @@ Signal und den Raum-Send. Die MIDI- und SoundFont-Pegel liefern den
 Eingangspegel. Ein gemeinsamer Stereo-Raum mit 0,7 s Ausklang und 12 ms
 Vorverzögerung führt in die Summe. Hochpass bei 180 Hz und Tiefpass bei 6 kHz
 begrenzen den Hallanteil. Der Summenkompressor bleibt für Band und Solo bei
-−25 dBFS, 1,5:1, 15 ms Attack und 150 ms Release. Der Browser-Einzähler wird
-hinter dem Summenkompressor und vor dem Ausgangsschutz zugemischt. MIDI Out
-und MIDI-Dateien verwenden weiterhin die MIDI-Controller der Partitur.
+−25 dBFS, 1,5:1, 15 ms Attack und 150 ms Release. Dahinter erhält der Bandmix
+19 dB Ausgangsverstärkung. Der Browser-Einzähler wird vor dem Ausgangsschutz
+mit seinem eigenen Pegel zugemischt. Nach dem Spitzenkompressor fängt eine
+weiche Kennlinie ab −2 dBFS verbleibende Spitzen bei maximal −1 dBFS
+Sample-Peak ab. MIDI Out und MIDI-Dateien verwenden die MIDI-Controller der
+Partitur.
 
 Die Kalibrierung verwendet pro verfügbarer Kombination aus Stil und Stufe
 zwei reproduzierbare Ausschnitte. Die vier trockenen SoundFont-Spuren werden
@@ -31,15 +34,19 @@ Ausschnitt werden alle 15 nicht leeren Spurgruppen im Bandmix und alle vier
 Solo-Spuren geprüft. Die Messung erfasst PCM-Spitzen und die stärkste
 5-ms-Pegelreduktion pro Kompressor im vollständigen Bandmix.
 
-Die 60 Ausschnitte decken 30 Kombinationen aus Stil und Stufe ab. In den
-1.140 Renderings lag die höchste Ausgangsspitze bei −14,71 dBFS im Bandmix
-und bei −16,43 dBFS im Solo. Der Median der jeweils höchsten Reduktion pro
+Die 60 Ausschnitte decken 30 Kombinationen aus Stil und Stufe ab. Vor der
+Ausgangsanhebung lag die höchste Spitze der 1.140 Renderings bei −14,71 dBFS
+im Bandmix und bei −16,43 dBFS im Solo. Der Median der jeweils höchsten Reduktion pro
 Ausschnitt betrug auf der Summe 1,15 dB. Der höchste Wert lag bei 1,95 dB.
 Die höchsten Einzelreduktionen lagen bei 3,92 dB für Piano, 4,18 dB für
 Bass, 1,82 dB für Gitarre und 2,73 dB für Drums. Eine zusätzliche Messung
 der 30 Ausschnitte aus Abschnitt B im vollständigen Bandmix bei 48 kHz
 ergab bis zu 1,99 dB Reduktion auf der Summe und eine höchste
 Ausgangsspitze von −14,88 dBFS.
+
+Nach der Ausgangsanhebung lagen die Spitzen des vollständigen Bandmixes in
+60 Vier-Sekunden-Ausschnitten zwischen −1,81 und −1,01 dBFS. Der Median lag
+bei −1,21 dBFS.
 
 ```sh
 node scripts/calibrate-practice-mix.mjs /tmp/practice-mix.json
