@@ -1,6 +1,15 @@
 const toGain = db => 10 ** (db / 20);
 const compressorDelay = .006;
 const butterworthQ = 20 * Math.log10(Math.SQRT1_2);
+const bandOutputDb = 19;
+const peakLimit = toGain(-1), peakKnee = toGain(-2);
+// Shape only residual peaks left above the output compressor's working range.
+const peakCurve = Float32Array.from({length:2049}, (_,i) => {
+  const sample = i / 1024 - 1, amplitude = Math.abs(sample);
+  if (amplitude <= peakKnee) return sample;
+  const t = Math.min(1,(amplitude - peakKnee) / (2 * (peakLimit - peakKnee)));
+  return Math.sign(sample) * (peakKnee + (peakLimit - peakKnee) * t * (2 - t));
+});
 
 // Calibrated with the generator's MIDI levels and the bundled FluidR3 presets.
 export const practicePresets = {
@@ -14,13 +23,17 @@ export function createPeakCompressor(context) {
   return new DynamicsCompressorNode(context, {threshold: -6, knee: 6, ratio: 12, attack: .003, release: .15});
 }
 
+export function createPeakCeiling(context) {
+  return new WaveShaperNode(context, {curve:peakCurve});
+}
+
 function compensatedCompressor(context, destination, {threshold, ratio, attack, release}) {
   const node = new DynamicsCompressorNode(context, {threshold, knee: 0, ratio, attack, release});
   // Invert Web Audio's automatic makeup gain for a hard-knee compressor.
   const makeupDb = -.6 * threshold * (1 - 1 / ratio);
   const trim = new GainNode(context, {gain: toGain(-makeupDb)});
   node.connect(trim).connect(destination);
-  return node;
+  return {node, output:trim};
 }
 
 function roomImpulse(context) {
@@ -49,7 +62,9 @@ function roomImpulse(context) {
 
 export function createPracticeMix(context, destination, drumGain) {
   const sum = new GainNode(context, {gain: .6});
-  const masterCompressor = compensatedCompressor(context, destination, {
+  const outputLevel = new GainNode(context);
+  outputLevel.connect(destination);
+  const {node:masterCompressor, output:masterOutput} = compensatedCompressor(context, outputLevel, {
     threshold: -25, ratio: 1.5, attack: .015, release: .15
   });
   sum.connect(masterCompressor);
@@ -67,7 +82,7 @@ export function createPracticeMix(context, destination, drumGain) {
       ? {type: 'highpass', frequency: preset.highpass, Q: butterworthQ}
       : {type: 'lowshelf', frequency: 140, gain: preset.shelf});
     const output = new GainNode(context);
-    const dynamics = compensatedCompressor(context, output, preset);
+    const {node:dynamics} = compensatedCompressor(context, output, preset);
     input.connect(dynamics);
     output.connect(sum);
     if (Number.isFinite(preset.send)) {
@@ -81,6 +96,7 @@ export function createPracticeMix(context, destination, drumGain) {
   countIn.connect(new DelayNode(context, {maxDelayTime: .02, delayTime: 2 * compressorDelay})).connect(destination);
   function setArrangement(arrangement) {
     const piano = practicePresets.keys;
+    outputLevel.gain.value = arrangement === 'band' ? toGain(bandOutputDb) : 1;
     strips.keys.input.gain.value = arrangement === 'solo' ? piano.soloShelf : piano.shelf;
     if (room) {
       roomInput.disconnect(room);
@@ -89,5 +105,5 @@ export function createPracticeMix(context, destination, drumGain) {
     room = new ConvolverNode(context, {buffer: impulse, disableNormalization: true});
     roomInput.connect(room).connect(roomHighpass);
   }
-  return {strips, countIn, sum, masterCompressor, setArrangement};
+  return {strips, countIn, sum, masterCompressor, masterOutput, setArrangement};
 }

@@ -18,11 +18,12 @@ AM.soundfont = (() => {
         await synth.soundBankManager.addSoundBank(data,'fluid');await synth.isReady;
         const gain=new GainNode(context,{gain:0}), previewMix=new GainNode(context,{gain:.6});
         const limiter=mixGraph.createPeakCompressor(context);
-        synth.connect(previewMix).connect(gain).connect(limiter).connect(context.destination);
+        const peakCeiling=mixGraph.createPeakCeiling(context);
+        synth.connect(previewMix).connect(gain).connect(limiter).connect(peakCeiling).connect(context.destination);
         const sequencer=new lib.Sequencer(synth,{skipToFirstNoteOn:false});
         sequencer.eventHandler.timeDelay=0;
         const drumGain=10**(balance.drumBusDb/20);
-        engine={context,synth,gain,previewMix,limiter,createPracticeMix:mixGraph.createPracticeMix,
+        engine={context,synth,gain,previewMix,limiter,peakCeiling,createPracticeMix:mixGraph.createPracticeMix,
           practiceMixEnabled:false,sequencer,MIDI:core.BasicMIDI,drumGain};return engine;
       } catch(error){synth.destroy();throw error;}
     })().catch(error=>{loading=null;throw error;});
