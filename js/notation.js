@@ -47,7 +47,7 @@ AM.notation = (() => {
     }
   }
 
-  function layout(staves, barLen) {
+  function layout(staves, barLen, minEnd = 0) {
     const on = new Set([0]); let total = 0;
     staves.forEach(s => { let p = 0; s.notes.forEach(n => { on.add(p); p += ticks(n.d || 'q'); }); total = Math.max(total, p); });
     on.add(total);
@@ -58,6 +58,11 @@ AM.notation = (() => {
       x.set(t, cur);
       if (i < times.length - 1) cur += Math.max(28, 16 + (times[i + 1] - t) / PPQ * 22);
     });
+    if (cur > 0 && minEnd > cur) {
+      const scale = minEnd / cur;
+      x.forEach((at,t) => x.set(t,at * scale));
+      return {x, bars:bars.map(at => at * scale), total, end:minEnd};
+    }
     return {x, bars, total, end:cur};
   }
 
@@ -222,6 +227,7 @@ AM.notation = (() => {
     const grandStaff = sc.instrument === 'keys' && !!sc.bass;
     const tr = ['guitar','bass'].includes(sc.instrument) ? 7 : 0, x0 = 88 + (sc.instrument==='drums'?0:M.keyAcc(sc.key || 'C').length * 9);
     const left = 16, width = sc.singleLine ? Infinity : el.clientWidth || Infinity, count = bars[0].length;
+    const minEnd = (sc.justifyWidth ?? 0) - x0 - left - 16;
     const makeStaves = (from,to) => {
       const voice = (i,clef,direction,overlay = false) => ({clef,direction,overlay,from,notes:bars[i].slice(from,to).flat(),incoming:bars[i][from - 1]?.at(-1)?.tie ? pitches(bars[i][from - 1].at(-1)).map(M.midi) : from===0?sc.incoming?.[i]:null,outgoing:to < count||!!sc.outgoing});
       const staves = [voice(0,sc.clef || (sc.instrument==='bass'?'bass':'treble'),poly || sc.inner ? 'up' : null)];
@@ -235,7 +241,7 @@ AM.notation = (() => {
     while (from < count) {
       let to = from + 1;
       while (to < count && x0 + layout(makeStaves(from,to + 1),barLen).end + 16 + left <= width) to++;
-      const staves = makeStaves(from,to), L = layout(staves,barLen), y0 = 104, chordY = y0 - 68;
+      const staves = makeStaves(from,to), L = layout(staves,barLen,minEnd), y0 = 104, chordY = y0 - 68;
       let top = y0, out = '', lines = '', lastBottom = 0, contentBottom = 0;
       staves.forEach((st,i) => {
         if (st.overlay) top = y0;
@@ -246,7 +252,8 @@ AM.notation = (() => {
         top = r.bottom + (grandStaff ? 2 * STAFF_SPACE : 106);
       });
       const xe = x0 + L.end;
-      out += `<line x1="${xe}" y1="${y0}" x2="${xe}" y2="${lastBottom}" class="bar"/>`;
+      const edge = sc.justifyWidth && to < count ? xe + 4 : xe;
+      out += `<line x1="${edge}" y1="${y0}" x2="${edge}" y2="${lastBottom}" class="bar"/>`;
       if (to === count) out += `<line x1="${xe + 4}" y1="${y0}" x2="${xe + 4}" y2="${lastBottom}" class="bar thick"/>`;
       if (staves.length > 1 && !poly) out += `<line x1="8" y1="${y0}" x2="8" y2="${lastBottom}" class="bar"/>`;
       out += `<text x="7" y="${y0 - 4}" text-anchor="end" class="measure">${from + (sc.measureStart || 1)}</text>`;
