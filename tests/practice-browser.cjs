@@ -21,8 +21,10 @@ module.exports=async(browser,base)=>{
     await go(instrument,grade,100+grade,style);
     assert.equal(await page.locator('nav.top [data-transport]').count(),2);assert.equal(await page.locator('.rep-player [data-transport]').count(),0);
     const p=await page.evaluate(()=>AM.repertoire.current.piece),unique=p.sections.filter((s,i,ss)=>ss.findIndex(x=>x.name===s.name)===i);
-    assert.equal(await page.locator('.rep-section').count(),unique.length);assert.equal(await page.locator('.rep-section .measure').count(),p.uniqueBars);
-    assert.deepEqual(await page.locator('.rep-section .measure').allTextContents(),Array.from({length:p.uniqueBars},(_,i)=>String(i+1)));
+    assert.equal(await page.locator('.rep-section').count(),unique.length);
+    const rowStarts=[];let first=1;for(const {bars} of unique){for(let i=0;i<bars.length;i+=4)rowStarts.push(String(first+i));first+=bars.length;}
+    assert.deepEqual(await page.locator('.rep-section .measure').allTextContents(),rowStarts);
+    assert.deepEqual(await page.locator('.rep-section .section').allTextContents(),unique.map(s=>s.name));
     assert.deepEqual(await page.locator('#rep-section option').evaluateAll(es=>es.slice(1).map(e=>e.value)),unique.map(s=>String(p.sections.findIndex(x=>x.name===s.name))));
     assert(!/undefined|NaN/.test(await page.locator('main').innerText()));assert.equal(await page.locator('[data-done],form[data-log],.check,.rep-log,[data-aid],.practice-info').count(),0);
     const level=language==='de'?'Stufe':'Level';
@@ -37,7 +39,15 @@ module.exports=async(browser,base)=>{
    }
   }
   await page.selectOption('#language','de');
-  await go('keys',4,31,'progressive');await page.selectOption('#practice-grade','3');await page.waitForFunction(()=>AM.repertoire.current?.piece.grade===3);await ready();
+  await go('keys',4,31,'progressive');
+  assert(await page.locator('.rep-section svg.score').first().evaluate(svg=>{
+   const number=svg.querySelector('.measure'),staff=svg.querySelector('.staff'),letter=svg.querySelector('.section'),chord=svg.querySelector('.chord');
+   return number.getBBox().x+number.getBBox().width<=staff.x1.baseVal.value&&
+    staff.y1.baseVal.value-number.y.baseVal.getItem(0).value===4&&
+    letter.y.baseVal.getItem(0).value===chord.y.baseVal.getItem(0).value&&
+    getComputedStyle(svg.closest('.rep-section')).borderTopStyle==='none';
+  }),'row-start number is above the first staff line and the section letter sits with the chords');
+  await page.selectOption('#practice-grade','3');await page.waitForFunction(()=>AM.repertoire.current?.piece.grade===3);await ready();
   assert.equal(await page.inputValue('#practice-style'),'rock');assert.match(await page.locator('#practice-style option[value=progressive]').innerText(),/ab Stufe 4/);assert(await page.locator('#practice-style option[value=progressive]').evaluate(e=>e.disabled));
   await go('keys',0,31,'blues');assert.equal(await page.inputValue('#practice-style'),'rock');assert(new URL(page.url()).hash.includes('/0/rock/'));
   await page.evaluate(()=>{const p=AM.practiceComposer.generate(0,91,'rock').piece;p.generatorVersion=3;p.style=p.requestedStyle='gothic';p.id='practice-0-gothic-91';p.title='Stück · Gothic · Grade 0 · 0x0000005B';delete p.harmonyScale;AM.bookmarks.toggle(p,'keys',AM.practice.link('keys',0,91,'gothic'));window.legacyNotes=JSON.stringify(p.sections);});
@@ -97,7 +107,7 @@ module.exports=async(browser,base)=>{
   await page.setViewportSize({width:1920,height:1200});await page.waitForSelector('nav.top [data-transport=listen]');
   assert(await page.evaluate(()=>listenButton===document.querySelector('[data-transport=listen]')&&listenButton.dataset.playing==='playing'));
   for(const marker of await page.evaluate(()=>AM.repertoire.current.sequence.markers)){
-   await page.evaluate(t=>testPosition=t,marker.t+.05);await page.waitForFunction(label=>document.querySelectorAll('.rep-section.current').length===1&&document.querySelector('.rep-section.current h2').textContent.trim().startsWith(label+' '),marker.label);
+   await page.evaluate(t=>testPosition=t,marker.t+.05);await page.waitForFunction(label=>document.querySelectorAll('.rep-section.current').length===1&&document.querySelector('.rep-section.current').getAttribute('aria-label')===label,marker.label);
   }
   await page.locator('[data-transport=listen]').click();await page.evaluate(()=>{AM.soundfont.play=originals.play;AM.soundfont.stop=originals.stop;Object.defineProperty(AM.soundfont,'currentTime',originals.time);});
   const midiDownload=page.waitForEvent('download');await page.locator('.rep-downloads a[download]').click();const midiFile=await midiDownload;assert.equal(fs.readFileSync(await midiFile.path()).subarray(0,4).toString(),'MThd');
@@ -105,7 +115,7 @@ module.exports=async(browser,base)=>{
   for(const instrument of ['guitar','keys','bass','drums'])for(let grade=0;grade<6;grade++){
    await go(instrument,grade,900+grade,'progressive');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.equal(await page.locator('.rep-player [data-transport]').count(),2);assert.equal(await page.locator('nav.top [data-transport]').count(),0);
-   assert((await page.locator('.rep-section .svg').evaluateAll(es=>es.map(e=>e.querySelectorAll('.measure').length))).every(n=>n>0&&n<=4));
+   assert((await page.locator('.rep-section svg.score').evaluateAll(es=>es.map(e=>Number(e.dataset.to)-Number(e.dataset.from)+1))).every(n=>n>0&&n<=4));
   }
   await page.screenshot({path:'test-results/practice-mobile.png',fullPage:true});assert(pdfRequests.length>0,'blues PDF checks loaded the PDF assets');
   await page.reload();await ready();await page.route('**/assets/vendor/pdfmake/pdfmake.min.js',r=>r.abort());await page.click('#rep-pdf');await page.waitForFunction(()=>!document.querySelector('#rep-pdf').disabled&&document.querySelector('.rep-status').textContent.includes('Bitte erneut versuchen'));await page.unroute('**/assets/vendor/pdfmake/pdfmake.min.js');

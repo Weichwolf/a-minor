@@ -20,6 +20,7 @@ AM.scorePDF = (() => {
     const properties = ['fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin','stroke-dasharray','font-size','font-weight','font-style','text-anchor'];
     originals.forEach((el,i) => {
       const style = getComputedStyle(el), clone = copies[i];
+      if (el.matches('.section')) { clone.remove(); return; }
       for (const property of properties) clone.setAttribute(property,style.getPropertyValue(property));
       if (el.localName === 'text' || el.localName === 'tspan') clone.setAttribute('font-family','DejaVuSans');
       clone.removeAttribute('class');
@@ -31,11 +32,9 @@ AM.scorePDF = (() => {
     return new XMLSerializer().serializeToString(copy);
   }
   async function download(target,{title,description,form,theory='',filename}) {
-    const sections = [...target.querySelectorAll('.rep-section')].map(el => ({
-      title:el.querySelector('h2').textContent.trim(),rows:[...el.querySelectorAll('svg.score')].map(notation)
-    }));
-    if (!sections.length || sections.some(s=>!s.rows.length)) throw Error('Empty score');
-    const rowCount=sections.reduce((n,s)=>n+s.rows.length,0),rowHeight=Math.min(190,Math.floor((594-sections.length*24)/rowCount)-8);
+    const sections = [...target.querySelectorAll('.rep-section')].map(el => [...el.querySelectorAll('svg.score')].map(notation));
+    if (!sections.length || sections.some(rows=>!rows.length)) throw Error('Empty score');
+    const rowCount=sections.reduce((n,rows)=>n+rows.length,0),rowHeight=Math.min(190,Math.floor(594/rowCount)-6);
     if(rowHeight<45)throw Error('Score too long for one page');
     const url = location.href;
     const pdf = await engine();
@@ -48,10 +47,9 @@ AM.scorePDF = (() => {
         {text:description,color:'#555555',margin:[0,0,0,6]},
         {text:theory,fontSize:9,margin:[0,0,0,8]},
         {text:form,fontSize:9,color:'#555555',margin:[0,0,0,12]},
-        ...sections.map(section => ({unbreakable:true,stack:[
-          {text:section.title,fontSize:11,bold:true,margin:[0,0,0,4]},
-          ...section.rows.map(svg=>({svg,fit:[527,rowHeight],margin:[0,0,0,6]}))
-        ],margin:[0,0,0,8]}))
+        ...sections.map(rows => ({unbreakable:true,
+          stack:rows.map(svg=>({svg,fit:[527,rowHeight],margin:[0,0,0,2]})),
+          margin:[0,0,0,3]}))
       ]
     }).getBlob();
     const href = URL.createObjectURL(blob), a = document.createElement('a');
