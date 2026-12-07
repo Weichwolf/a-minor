@@ -161,6 +161,18 @@ test('notation renders four-bar rows for guitar, grand staff, octave bass and pe
   assert.equal((el.innerHTML.match(/<svg/g)||[]).length,1);assert.equal((el.innerHTML.match(/class="measure"/g)||[]).length,4);assert(!/undefined|NaN/.test(el.innerHTML));if(role==='drums')assert(el.innerHTML.includes('percussion-clef'));if(role==='bass')assert(el.innerHTML.includes('clef-octave'));
  }
 });
+test('the keyboard staves share one middle C ledger-line height',()=>{
+ const el={clientWidth:400};
+ N.render(el,{instrument:'keys',time:'4/4',
+  notes:[{p:'C4',d:'h'},{p:'E4',d:'h'}],bass:[{p:'A3',d:'h'},{p:'C4',d:'h'}]});
+ const positions=type=>Array.from(el.innerHTML.matchAll(new RegExp(`y1="(\\d+)" [^>]*class="${type}"`,'g')),m=>Number(m[1]));
+ const lines=positions('staff'),gap=lines[1]-lines[0],middle=lines[4]+gap;
+ assert.equal(lines.length,10);
+ assert.deepEqual(lines.slice(5),lines.slice(0,5).map(y=>y+6*gap));
+ assert.deepEqual(positions('ledger'),[middle,middle]);
+ N.render(el,{instrument:'keys',time:'4/4',notes:[{p:'D4',d:'w'}],bass:[{p:'B3',d:'w'}]});
+ assert.deepEqual(positions('ledger'),[]);
+});
 test('new bookmarks persist complete scores for all four instruments and round-trip JSON/CSV',()=>{
  const a=setup(),b=setup();for(const role of C.instruments){const p=C.generate(5,5,'rock').piece;p.title='Piece';a.bookmarks.toggle(p,role,a.practice.link(role,p.grade,p.seed,p.style));a.bookmarks.update(p.id+':'+role,'=Favourite','@warm bass');}
  const json=a.bookmarks.exportJSON();assert.equal(b.bookmarks.importJSON(json),4);assert.equal(b.bookmarks.importJSON(json),0);assert.deepEqual(plain(b.bookmarks.all()),plain(a.bookmarks.all()));assert(a.bookmarks.exportCSV().includes("'@warm bass"));

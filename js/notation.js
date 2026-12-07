@@ -8,7 +8,7 @@ AM.notation = (() => {
   };
   const drumSteps={35:1,36:1,37:5,38:5,40:5,41:2,43:2,45:6,47:6,48:7,50:7,42:9,44:-1,46:9,49:11,51:9,53:10,55:11,57:11,59:9};
   const glyph = (name, x, y, cls, scale = 1) => `<path d="${AM.glyphs[name].d}" transform="translate(${x},${y})${scale === 1 ? '' : ` scale(${scale})`}" class="${cls || 'glyph'}"/>`;
-  const STEM = 35;
+  const STEM = 35, STAFF_SPACE = 10;
   const ticks = d => { if (!/^[whqes](?:\.|t)?$/.test(d)) throw Error('Invalid duration'); return DUR[d[0]] * PPQ * (d.endsWith('.') ? 1.5 : d.endsWith('t') ? 2 / 3 : 1); };
   const dur = d => ticks(d) / PPQ;
   const esc = value => String(value).replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,7 +63,7 @@ AM.notation = (() => {
 
   function staff(sc, st, L, top, aidSettings, tr, key, x0) {
     const percussion=sc.instrument==='drums';
-    const gap = 10, bottom = top + gap * 4, mid = top + gap * 2, C = CLEF[st.clef], ks = percussion?[]:M.keyAcc(key), barLen = barLenFor(sc);
+    const gap = STAFF_SPACE, bottom = top + gap * 4, mid = top + gap * 2, C = CLEF[st.clef], ks = percussion?[]:M.keyAcc(key), barLen = barLenFor(sc);
     const REF = stepOf(...C.ref) - tr, yOf = s => bottom - (s - REF) * gap / 2;
     let extent = bottom;
     let o = percussion?`<g class="clef percussion-clef"><rect x="18" y="${top+10}" width="5" height="20"/><rect x="28" y="${top+10}" width="5" height="20"/></g>`:glyph(st.clef === 'treble' && sc.instrument === 'guitar' ? 'gClef8vb' : C.glyph, 12, top + C.line * gap, 'clef');
@@ -219,6 +219,7 @@ AM.notation = (() => {
   function render(el, sc, aids = {}, labels = {}) {
     const refs = references(sc);
     const barLen = AM.music.meter(sc.time).len * PPQ, bars = measures(sc), poly = ['guitar','drums'].includes(sc.instrument) && !!sc.bass;
+    const grandStaff = sc.instrument === 'keys' && !!sc.bass;
     const tr = ['guitar','bass'].includes(sc.instrument) ? 7 : 0, x0 = 88 + (sc.instrument==='drums'?0:M.keyAcc(sc.key || 'C').length * 9);
     const width = sc.singleLine ? Infinity : el.clientWidth || Infinity, count = bars[0].length;
     const makeStaves = (from,to) => {
@@ -239,8 +240,10 @@ AM.notation = (() => {
       staves.forEach((st,i) => {
         if (st.overlay) top = y0;
         const r = staff(sc,st,L,top,i === 0 ? aids : poly ? {} : {...aids,strings:false},tr,sc.key || 'C',x0);
-        if (!st.overlay) for (let k = 0; k < 5; k++) lines += `<line x1="8" y1="${top + k * 10}" x2="${x0 + L.end + 8}" y2="${top + k * 10}" class="staff"/>`;
-        out += r.svg; contentBottom = Math.max(contentBottom,r.extent); lastBottom = Math.max(lastBottom,r.bottom); top = r.bottom + 106;
+        if (!st.overlay) for (let k = 0; k < 5; k++) lines += `<line x1="8" y1="${top + k * STAFF_SPACE}" x2="${x0 + L.end + 8}" y2="${top + k * STAFF_SPACE}" class="staff"/>`;
+        out += r.svg; contentBottom = Math.max(contentBottom,r.extent); lastBottom = Math.max(lastBottom,r.bottom);
+        // Two staff spaces put middle C at the same height in either clef.
+        top = r.bottom + (grandStaff ? 2 * STAFF_SPACE : 106);
       });
       const xe = x0 + L.end;
       out += `<line x1="${xe}" y1="${y0}" x2="${xe}" y2="${lastBottom}" class="bar"/>`;
