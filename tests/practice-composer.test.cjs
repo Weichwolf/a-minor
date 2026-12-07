@@ -158,7 +158,7 @@ test('electric guitar has only root–fifth chord attacks; arpeggios remain mono
 test('notation renders four-bar rows for guitar, grand staff, octave bass and percussion',()=>{
  for(const {piece:p} of pool.filter((_,i)=>i%12===0))for(const s of p.sections.filter((s,i,ss)=>ss.findIndex(x=>x.name===s.name)===i))for(const role of C.instruments)for(let row=0;row<s.bars.length;row+=4){const bs=s.bars.slice(row,row+4),parts=bs.map(b=>G.part(b,role)),el={clientWidth:340};
   N.render(el,{instrument:role,time:p.time,key:p.key,maxFret:p.maxFret,singleLine:true,hideReferences:true,notes:parts.flatMap(p=>p.notes),bass:role==='bass'?undefined:parts.flatMap(p=>p.bass||[]),inner:parts.some(p=>p.inner)?parts.flatMap(part=>part.inner||A.practiceRhythm.held('C4',p.time,true)):undefined});
-  assert.equal((el.innerHTML.match(/<svg/g)||[]).length,1);assert.equal((el.innerHTML.match(/class="measure"/g)||[]).length,4);assert(!/undefined|NaN/.test(el.innerHTML));if(role==='drums')assert(el.innerHTML.includes('percussion-clef'));if(role==='bass')assert(el.innerHTML.includes('clef-octave'));
+  assert.equal((el.innerHTML.match(/<svg/g)||[]).length,1);assert.equal((el.innerHTML.match(/class="measure"/g)||[]).length,1);assert(!/undefined|NaN/.test(el.innerHTML));if(role==='drums')assert(el.innerHTML.includes('percussion-clef'));if(role==='bass')assert(el.innerHTML.includes('clef-octave'));
  }
 });
 test('the keyboard staves share one middle C ledger-line height',()=>{

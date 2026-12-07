@@ -28,6 +28,21 @@ AM.repertoire = (() => {
     setTimeout(()=>load(piece,instrument,token,{score,bytes,...options}),0);
     return `<div id="repertoire-piece" class="practice-piece"><h1>${esc(piece.title)}</h1><p role="status">${t('loadingPiece')}</p></div>`;
   }
+  function fitScore(svg) {
+    const music=document.createElementNS('http://www.w3.org/2000/svg','g');
+    let labelBottom=0;
+    for(const child of [...svg.children]){
+      if(child.matches('.chord,.section,.program-label')){
+        const box=child.getBBox();
+        labelBottom=Math.max(labelBottom,box.y+box.height);
+      }else music.append(child);
+    }
+    svg.append(music);
+    const top=music.getBBox().y;
+    music.setAttribute('transform',`translate(0,${(labelBottom?labelBottom+7:0)-top})`);
+    const box=svg.getBBox(),{x,width}=svg.viewBox.baseVal,y=Math.floor(box.y)-3;
+    svg.setAttribute('viewBox',`${x} ${y} ${width} ${Math.ceil(box.y+box.height-y)+5}`);
+  }
   async function load(piece,instrument,token,source) {
     const target=document.querySelector('#repertoire-piece');
     try {
@@ -57,7 +72,7 @@ AM.repertoire = (() => {
       <div class="row"><label>${t('tempo')} <input id="rep-tempo" type="number" min="30" step="any" max="${240/AM.music.meter(piece.time).q}" value="${piece.tempo}"> ${AM.music.meter(piece.time).symbol}/min</label><label>${t('section')} <select id="rep-section"><option value="all">${t('wholePiece')}</option>${sections.map(s=>`<option value="${s.playbackIndices[0]}">${esc(s.name)} · ${s.startBar}–${s.startBar+s.bars.length-1}</option>`).join('')}</select></label><label><input id="rep-loop" type="checkbox"> ${t('loop')}</label><label><input id="rep-count" type="checkbox" checked> ${t('countIn')}</label></div>
       <div class="row">${source?`<label>${t('arrangement')} <select id="rep-arrangement"><option value="solo"${arrangement==='solo'?' selected':''}>Solo</option><option value="band"${arrangement==='band'?' selected':''}>Band</option></select></label>`:''}<label>${t('guideVoice')} <select id="rep-guide"><option value="0"${guide===0?' selected':''}>${t('muted')}</option><option value="0.25"${guide===.25?' selected':''}>${t('quiet')}</option><option value="1"${guide===1?' selected':''}>${t('normal')}</option></select></label><div class="rep-mixer">${Object.entries(AM.midi.channels).map(([role,ch])=>`<label>${title(role)}<input type="range" data-mix="${ch}" min="0" max="100" step="1" value="${Math.round(levels[ch]*100)}"><output>${Math.round(levels[ch]*100)}%</output></label>`).join('')}</div></div><p class="rep-status small" role="status"></p><progress id="rep-progress" max="${sequence.duration}" value="0" aria-label="${t('playbackProgress')}"></progress></div>
       <div class="row rep-downloads"><a download="${esc(piece.title)}.mid" href="${midiHref}">MIDI</a>${source?`<button id="rep-pdf">${t('downloadScore')}</button>`:`<a download href="${encodeURI(piece.dir+'/'+piece.title+' '+(instrument==='guitar'?'Guitar':'Keyboard')+'.pdf')}">PDF · ${title(instrument)}</a>`}${source?.partOptions?`<label>${t('instrument')} <select id="rep-part">${source.partOptions.map(p=>`<option value="${p.href}"${p.id===instrument?' selected':''}>${p.title}</option>`).join('')}</select></label>`:`<a href="${'#/piece/'+(instrument==='guitar'?'keys':'guitar')+'/'+piece.id}">${t('otherPart')}</a>`}</div>
-      <div id="rep-scores">${sections.map(s=>`<section class="rep-section" data-section="${s.playbackIndices[0]}"><h2>${esc(s.name)} <span class="small">· ${t('bars')} ${s.startBar}–${s.startBar+s.bars.length-1} · ${s.time}</span></h2>${Array.from({length:source?Math.ceil(s.bars.length/4):1},()=>'<div class="scorewrap"><div class="svg"></div></div>').join('')}</section>`).join('')}</div>`;
+      <div id="rep-scores">${sections.map(s=>`<section class="rep-section" data-section="${s.playbackIndices[0]}" aria-label="${esc(s.name)}">${Array.from({length:source?Math.ceil(s.bars.length/4):1},()=>'<div class="scorewrap"><div class="svg"></div></div>').join('')}</section>`).join('')}</div>`;
       controls=target.querySelector('.rep-player');
       transport=controls.querySelector('.rep-transport');placeTransport(source);
       const transportButtons=[...transport.querySelectorAll('[data-transport]')];
@@ -76,12 +91,13 @@ AM.repertoire = (() => {
       target.querySelector('#rep-arrangement')?.addEventListener('change',e=>{stopAll();arrangement=e.target.value;updateMix();savePreferences();});
       const draw=()=>{
         sections.forEach((s,i)=>{const svgs=target.querySelectorAll('.rep-section')[i].querySelectorAll('.svg');svgs.forEach((svg,row)=>{const bars=source?s.bars.slice(row*4,row*4+4):s.bars;const parts=bars.map(b=>source?AM.practiceGenerator.part(b,instrument):b[instrument]);const hasInner=parts.some(p=>p.inner);const sc={instrument,time:s.time,key:bars[0].key,maxFret:piece.maxFret,groups:s.groups,swing:bars[0].swing,measureStart:s.startBar+(source?row*4:0),singleLine:!!source,hideReferences:!!source,
+          sectionLabel:row===0?s.name.match(/^.′?/u)?.[0]:undefined,
           incoming:source&&row>0?['notes','bass','inner'].map(v=>{const n=AM.practiceGenerator.part(s.bars[row*4-1],instrument)[v]?.at(-1);return n?.tie?[].concat(n.p).map(AM.music.midi):null;}):undefined,outgoing:!!source&&row*4+4<s.bars.length,
           notes:parts.flatMap(p=>p.notes),bass:instrument==='bass'||instrument==='guitar'&&parts.every(p=>p.bass.every(n=>n.r))?undefined:parts.flatMap(p=>p.bass),
           inner:hasInner?parts.flatMap(p=>p.inner||AM.practiceRhythm.held('C4',s.time,true)):undefined,
           chords:instrument==='drums'?undefined:bars.map(b=>b.chord),rhythmSlashBars:parts.flatMap((p,i)=>p.rhythmSlash?[i+1]:[]),percentRepeats:parts.flatMap((p,i)=>p.percentRepeat&&i>0?[i+1]:[]),
           pedals:instrument==='keys'?parts.map(p=>p.pedal):undefined,repeat:source?piece.repeat:undefined,programLabels:!source&&instrument==='guitar'?bars.map((b,i)=>b.guitar.program!==undefined&&(i===0||b.guitar.program!==bars[i-1].guitar.program)?t(b.guitar.program===27?'guitarClean':'guitarDrive'):undefined):undefined,signs:bars.map(b=>b.sign),instructions:bars.map(b=>b.instruction)};AM.notation.render(svg,sc,{},Object.fromEntries(['bass','pedal','single','rest'].map(k=>[k,t('reference'+k)])));});});
-        for(const svg of target.querySelectorAll('svg.score')){const group=document.createElementNS('http://www.w3.org/2000/svg','g');for(const child of [...svg.children])if(!child.matches('.measure,.chord,.section,.program-label'))group.append(child);svg.append(group);const bounds=group.getBBox(),shift=Math.max(0,bounds.y-52);group.setAttribute('transform',`translate(0,-${shift})`);const box=svg.getBBox(),width=svg.viewBox.baseVal.width;svg.setAttribute('viewBox',`0 0 ${width} ${Math.max(60,box.y+box.height+16)}`);}
+        for(const svg of target.querySelectorAll('svg.score'))fitScore(svg);
       };draws=[draw];draw();
       const start=async mode=>{
         const button=transportButtons.find(b=>b.dataset.transport===mode);if(button.dataset.playing){stopAll();return;}

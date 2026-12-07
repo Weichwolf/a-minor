@@ -221,7 +221,7 @@ AM.notation = (() => {
     const barLen = AM.music.meter(sc.time).len * PPQ, bars = measures(sc), poly = ['guitar','drums'].includes(sc.instrument) && !!sc.bass;
     const grandStaff = sc.instrument === 'keys' && !!sc.bass;
     const tr = ['guitar','bass'].includes(sc.instrument) ? 7 : 0, x0 = 88 + (sc.instrument==='drums'?0:M.keyAcc(sc.key || 'C').length * 9);
-    const width = sc.singleLine ? Infinity : el.clientWidth || Infinity, count = bars[0].length;
+    const left = 16, width = sc.singleLine ? Infinity : el.clientWidth || Infinity, count = bars[0].length;
     const makeStaves = (from,to) => {
       const voice = (i,clef,direction,overlay = false) => ({clef,direction,overlay,from,notes:bars[i].slice(from,to).flat(),incoming:bars[i][from - 1]?.at(-1)?.tie ? pitches(bars[i][from - 1].at(-1)).map(M.midi) : from===0?sc.incoming?.[i]:null,outgoing:to < count||!!sc.outgoing});
       const staves = [voice(0,sc.clef || (sc.instrument==='bass'?'bass':'treble'),poly || sc.inner ? 'up' : null)];
@@ -234,8 +234,8 @@ AM.notation = (() => {
     let from = 0, html = '';
     while (from < count) {
       let to = from + 1;
-      while (to < count && x0 + layout(makeStaves(from,to + 1),barLen).end + 16 <= width) to++;
-      const staves = makeStaves(from,to), L = layout(staves,barLen), y0 = 104;
+      while (to < count && x0 + layout(makeStaves(from,to + 1),barLen).end + 16 + left <= width) to++;
+      const staves = makeStaves(from,to), L = layout(staves,barLen), y0 = 104, chordY = y0 - 68;
       let top = y0, out = '', lines = '', lastBottom = 0, contentBottom = 0;
       staves.forEach((st,i) => {
         if (st.overlay) top = y0;
@@ -249,6 +249,8 @@ AM.notation = (() => {
       out += `<line x1="${xe}" y1="${y0}" x2="${xe}" y2="${lastBottom}" class="bar"/>`;
       if (to === count) out += `<line x1="${xe + 4}" y1="${y0}" x2="${xe + 4}" y2="${lastBottom}" class="bar thick"/>`;
       if (staves.length > 1 && !poly) out += `<line x1="8" y1="${y0}" x2="8" y2="${lastBottom}" class="bar"/>`;
+      out += `<text x="7" y="${y0 - 4}" text-anchor="end" class="measure">${from + (sc.measureStart || 1)}</text>`;
+      if (from === 0 && sc.sectionLabel) out += `<text x="8" y="${chordY}" class="section">${esc(sc.sectionLabel)}</text>`;
       const referenceLines = refs.slice(from,to).map((ref,i) => {
         if(sc.hideReferences||sc.instrument==='drums')return[];
         if (ref.kind === 'pedal') return [];
@@ -261,32 +263,33 @@ AM.notation = (() => {
         }
         return lines;
       });
-      const referenceHeight = Math.max(1,...referenceLines.map(lines => lines.length)) * 14;
+      const referenceHeight = Math.max(0,...referenceLines.map(lines => lines.length)) * 14;
+      const footerY = contentBottom + referenceHeight + 16;
       for (let b = from; b < to; b++) {
         const x = x0 + L.x.get((b - from) * barLen), end = x0 + L.x.get((b + 1 - from) * barLen) - 14, number = b + (sc.measureStart || 1);
-        out += `<text x="${x}" y="14" class="measure">${number}</text>`;
-        referenceLines[b - from].forEach((line,i) => { out += `<text x="${x}" y="${contentBottom + 24 + i * 14}" class="harmonic-reference">${esc(line)}</text>`; });
-        if (sc.chords?.[b]) out += `<text x="${x}" y="${y0 - 74}" class="chord">${esc(sc.chords[b])}</text>`;
+        referenceLines[b - from].forEach((line,i) => { out += `<text x="${x}" y="${contentBottom + 16 + i * 14}" class="harmonic-reference">${esc(line)}</text>`; });
+        if (sc.chords?.[b]) out += `<text x="${x}" y="${chordY}" class="chord">${esc(sc.chords[b])}</text>`;
         if (sc.sections?.[b]) out += `<text x="${x + 24}" y="14" class="section">${esc(sc.sections[b])}</text>`;
         if(sc.programLabels?.[b])out+=`<text x="${x+18}" y="14" class="program-label">${esc(sc.programLabels[b])}</text>`;
         const sign=sc.signs?.[b];if(sign==='segno'||sign==='coda')out+=glyph(sign,x,y0-42,'navigation',.6);
-        if(sc.instructions?.[b])out+=`<text x="${x}" y="${contentBottom+24}" class="navigation">${esc(sc.instructions[b])}</text>`;
+        if(sc.instructions?.[b])out+=`<text x="${x}" y="${footerY}" class="navigation">${esc(sc.instructions[b])}</text>`;
         if (sc.pedals?.[b]) {
-          const y = contentBottom + referenceHeight + 40;
-          out += `<text x="${x}" y="${y + 4}" class="harmonic-reference">Ped.</text><path d="M${x + 28} ${y} H${end} v-8" class="bar"/>`;
+          const y = footerY + (sc.instructions?.[b]?16:0);
+          out += `<text x="${x}" y="${y}" class="harmonic-reference">Ped.</text><path d="M${x + 28} ${y - 4} H${end} v-8" fill="none" class="bar"/>`;
         }
         const repeat = sc.repeat;
         if (repeat?.from === number) out += glyph('repeatLeft', x - 22, y0 + 40, 'repeat');
         if (repeat && (repeat.endings?.[0] || repeat.to) === number){out += glyph('repeatRight', end - 2, y0 + 40, 'repeat');if(repeat.times>2)out+=`<text x="${end-24}" y="${y0-44}" class="repeat-count">×${repeat.times}</text>`;}
-        if (repeat?.endings?.includes(number)) out += `<path d="M${x} 31 v-8 H${end}" class="volta"/><text x="${x + 4}" y="36" class="measure">${repeat.endings.indexOf(number) + 1}.</text>`;
+        if (repeat?.endings?.includes(number)) out += `<path d="M${x} 19 v-8 H${end}" class="volta"/><text x="${x + 4}" y="24" class="ending-number">${repeat.endings.indexOf(number) + 1}.</text>`;
         const j = sc.jump;
         if (j?.to === number && j.to !== 1) out += glyph('segno', x, y0 - 40, 'navigation', .7);
         if (j?.coda === number) out += glyph('coda', x, y0 - 40, 'navigation', .6);
-        if (j?.codaAt === number) out += `<text x="${x}" y="${contentBottom + referenceHeight + 44}" class="navigation">→</text>` + glyph('coda', x + 14, contentBottom + referenceHeight + 47, 'navigation', .5);
-        if (j?.fine === number) out += `<text x="${x}" y="${contentBottom + referenceHeight + 44}" class="navigation">Fine</text>`;
-        if (j?.from === number) out += `<text x="${x}" y="${contentBottom + referenceHeight + 44}" class="navigation">${j.to === 1 ? 'D.C.' : 'D.S.'} al ${j.coda ? 'Coda' : 'Fine'}</text>`;
+        if (j?.codaAt === number) out += `<text x="${x}" y="${footerY}" class="navigation">→</text>` + glyph('coda', x + 14, footerY + 3, 'navigation', .5);
+        if (j?.fine === number) out += `<text x="${x}" y="${footerY}" class="navigation">Fine</text>`;
+        if (j?.from === number) out += `<text x="${x}" y="${footerY}" class="navigation">${j.to === 1 ? 'D.C.' : 'D.S.'} al ${j.coda ? 'Coda' : 'Fine'}</text>`;
       }
-      html += `<svg viewBox="0 0 ${xe + 16} ${contentBottom + referenceHeight + 66}" width="${xe + 16}" class="score" data-from="${from + 1}" data-to="${to}">${lines}${out}</svg>`;
+      const rowWidth = xe + 16 + left;
+      html += `<svg viewBox="-${left} 0 ${rowWidth} ${contentBottom + referenceHeight + 66}" width="${rowWidth}" class="score" data-from="${from + 1}" data-to="${to}">${lines}${out}</svg>`;
       from = to;
     }
     el.innerHTML = html;
