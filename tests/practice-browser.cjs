@@ -47,6 +47,11 @@ module.exports=async(browser,base)=>{
     letter.y.baseVal.getItem(0).value===chord.y.baseVal.getItem(0).value&&
     getComputedStyle(svg.closest('.rep-section')).borderTopStyle==='none';
   }),'row-start number is above the first staff line and the section letter sits with the chords');
+  const edges=await page.locator('.rep-section svg.score').evaluateAll(rows=>rows.map(svg=>{
+   const x=Math.max(...Array.from(svg.querySelectorAll('line.bar'),bar=>bar.x2.baseVal.value));
+   return new DOMPoint(x,0).matrixTransform(svg.getScreenCTM()).x;
+  }));
+  assert(edges.length>1&&Math.max(...edges)-Math.min(...edges)<1,'practice rows share the same right barline');
   await page.selectOption('#practice-grade','3');await page.waitForFunction(()=>AM.repertoire.current?.piece.grade===3);await ready();
   assert.equal(await page.inputValue('#practice-style'),'rock');assert.match(await page.locator('#practice-style option[value=progressive]').innerText(),/ab Stufe 4/);assert(await page.locator('#practice-style option[value=progressive]').evaluate(e=>e.disabled));
   await go('keys',0,31,'blues');assert.equal(await page.inputValue('#practice-style'),'rock');assert(new URL(page.url()).hash.includes('/0/rock/'));

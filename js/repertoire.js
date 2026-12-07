@@ -90,13 +90,17 @@ AM.repertoire = (() => {
       target.querySelector('#rep-guide').onchange=e=>{if(instrument==='drums'){stopAll();activeMode=null;}guide=Number(e.target.value);levels[AM.midi.channels[instrument]]=guide;updateMix();};
       target.querySelector('#rep-arrangement')?.addEventListener('change',e=>{stopAll();arrangement=e.target.value;updateMix();savePreferences();});
       const draw=()=>{
-        sections.forEach((s,i)=>{const svgs=target.querySelectorAll('.rep-section')[i].querySelectorAll('.svg');svgs.forEach((svg,row)=>{const bars=source?s.bars.slice(row*4,row*4+4):s.bars;const parts=bars.map(b=>source?AM.practiceGenerator.part(b,instrument):b[instrument]);const hasInner=parts.some(p=>p.inner);const sc={instrument,time:s.time,key:bars[0].key,maxFret:piece.maxFret,groups:s.groups,swing:bars[0].swing,measureStart:s.startBar+(source?row*4:0),singleLine:!!source,hideReferences:!!source,
+        const layouts=[],partsOfScore=target.querySelectorAll('.rep-section');
+        const labels=Object.fromEntries(['bass','pedal','single','rest'].map(k=>[k,t('reference'+k)]));
+        sections.forEach((s,i)=>{const svgs=partsOfScore[i].querySelectorAll('.svg');svgs.forEach((svg,row)=>{const bars=source?s.bars.slice(row*4,row*4+4):s.bars;const parts=bars.map(b=>source?AM.practiceGenerator.part(b,instrument):b[instrument]);const hasInner=parts.some(p=>p.inner);const sc={instrument,time:s.time,key:bars[0].key,maxFret:piece.maxFret,groups:s.groups,swing:bars[0].swing,measureStart:s.startBar+(source?row*4:0),singleLine:!!source,hideReferences:!!source,
           sectionLabel:row===0?s.name.match(/^.′?/u)?.[0]:undefined,
           incoming:source&&row>0?['notes','bass','inner'].map(v=>{const n=AM.practiceGenerator.part(s.bars[row*4-1],instrument)[v]?.at(-1);return n?.tie?[].concat(n.p).map(AM.music.midi):null;}):undefined,outgoing:!!source&&row*4+4<s.bars.length,
           notes:parts.flatMap(p=>p.notes),bass:instrument==='bass'||instrument==='guitar'&&parts.every(p=>p.bass.every(n=>n.r))?undefined:parts.flatMap(p=>p.bass),
           inner:hasInner?parts.flatMap(p=>p.inner||AM.practiceRhythm.held('C4',s.time,true)):undefined,
           chords:instrument==='drums'?undefined:bars.map(b=>b.chord),rhythmSlashBars:parts.flatMap((p,i)=>p.rhythmSlash?[i+1]:[]),percentRepeats:parts.flatMap((p,i)=>p.percentRepeat&&i>0?[i+1]:[]),
-          pedals:instrument==='keys'?parts.map(p=>p.pedal):undefined,repeat:source?piece.repeat:undefined,programLabels:!source&&instrument==='guitar'?bars.map((b,i)=>b.guitar.program!==undefined&&(i===0||b.guitar.program!==bars[i-1].guitar.program)?t(b.guitar.program===27?'guitarClean':'guitarDrive'):undefined):undefined,signs:bars.map(b=>b.sign),instructions:bars.map(b=>b.instruction)};AM.notation.render(svg,sc,{},Object.fromEntries(['bass','pedal','single','rest'].map(k=>[k,t('reference'+k)])));});});
+          pedals:instrument==='keys'?parts.map(p=>p.pedal):undefined,repeat:source?piece.repeat:undefined,programLabels:!source&&instrument==='guitar'?bars.map((b,i)=>b.guitar.program!==undefined&&(i===0||b.guitar.program!==bars[i-1].guitar.program)?t(b.guitar.program===27?'guitarClean':'guitarDrive'):undefined):undefined,signs:bars.map(b=>b.sign),instructions:bars.map(b=>b.instruction)};AM.notation.render(svg,sc,{},labels);layouts.push({svg,sc});});});
+        const justifyWidth=Math.max(...Array.from(target.querySelectorAll('svg.score'),svg=>svg.viewBox.baseVal.width));
+        for(const {svg,sc} of layouts)AM.notation.render(svg,{...sc,justifyWidth},{},labels);
         for(const svg of target.querySelectorAll('svg.score'))fitScore(svg);
       };draws=[draw];draw();
       const start=async mode=>{

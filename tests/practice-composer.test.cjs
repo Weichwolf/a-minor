@@ -173,6 +173,19 @@ test('the keyboard staves share one middle C ledger-line height',()=>{
  N.render(el,{instrument:'keys',time:'4/4',notes:[{p:'D4',d:'w'}],bass:[{p:'B3',d:'w'}]});
  assert.deepEqual(positions('ledger'),[]);
 });
+test('justifying a staff row spreads the attacks while preserving notehead proportions',()=>{
+ const el={clientWidth:700};
+ const score={instrument:'keys',time:'4/4',notes:[{p:'C4',d:'h'},{p:'D4',d:'h'}]};
+ const heads=()=>Array.from(el.innerHTML.matchAll(/<ellipse cx="([\d.]+)" [^>]+ rx="([\d.]+)" /g),m=>m.slice(1).map(Number));
+ N.render(el,score);
+ const natural=heads();
+ N.render(el,{...score,justifyWidth:700});
+ const justified=heads();
+ assert.match(el.innerHTML,/<svg [^>]+ width="700"/);
+ assert.deepEqual(justified[0],natural[0]);
+ assert.equal(justified[1][1],natural[1][1]);
+ assert(justified[1][0]>natural[1][0]);
+});
 test('new bookmarks persist complete scores for all four instruments and round-trip JSON/CSV',()=>{
  const a=setup(),b=setup();for(const role of C.instruments){const p=C.generate(5,5,'rock').piece;p.title='Piece';a.bookmarks.toggle(p,role,a.practice.link(role,p.grade,p.seed,p.style));a.bookmarks.update(p.id+':'+role,'=Favourite','@warm bass');}
  const json=a.bookmarks.exportJSON();assert.equal(b.bookmarks.importJSON(json),4);assert.equal(b.bookmarks.importJSON(json),0);assert.deepEqual(plain(b.bookmarks.all()),plain(a.bookmarks.all()));assert(a.bookmarks.exportCSV().includes("'@warm bass"));
