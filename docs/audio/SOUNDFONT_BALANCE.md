@@ -21,7 +21,7 @@ Eingangspegel. Ein gemeinsamer Stereo-Raum mit 0,7 s Ausklang und 12 ms
 Vorverzögerung führt in die Summe. Hochpass bei 180 Hz und Tiefpass bei 6 kHz
 begrenzen den Hallanteil. Der Summenkompressor bleibt für Band und Solo bei
 −25 dBFS, 1,5:1, 15 ms Attack und 150 ms Release. Dahinter erhält der Bandmix
-19 dB Ausgangsverstärkung. Der Browser-Einzähler wird vor dem Ausgangsschutz
+9,5 dB Ausgangsverstärkung. Der Browser-Einzähler wird vor dem Ausgangsschutz
 mit seinem eigenen Pegel zugemischt. Nach dem Spitzenkompressor fängt eine
 weiche Kennlinie ab −2 dBFS verbleibende Spitzen bei maximal −1 dBFS
 Sample-Peak ab. MIDI Out und MIDI-Dateien verwenden die MIDI-Controller der
@@ -44,9 +44,8 @@ der 30 Ausschnitte aus Abschnitt B im vollständigen Bandmix bei 48 kHz
 ergab bis zu 1,99 dB Reduktion auf der Summe und eine höchste
 Ausgangsspitze von −14,88 dBFS.
 
-Nach der Ausgangsanhebung lagen die Spitzen des vollständigen Bandmixes in
-60 Vier-Sekunden-Ausschnitten zwischen −1,81 und −1,01 dBFS. Der Median lag
-bei −1,21 dBFS.
+Der Ausgangspegel des Bandmixes ist auf eine gemessene Spitze von rund
+−6 dBFS kalibriert.
 
 ```sh
 node scripts/calibrate-practice-mix.mjs /tmp/practice-mix.json

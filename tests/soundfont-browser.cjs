@@ -34,7 +34,7 @@ module.exports=async(browser,base)=>{
       bandCount:await peak('band',.02,'countIn'),soloCount:await peak('solo',.02,'countIn')
     };
   });
-  assert(Math.abs(20*Math.log10(outputLevels.band/outputLevels.solo)-19)<.1,'band gain raises the level after the master compressor');
+  assert(Math.abs(20*Math.log10(outputLevels.band/outputLevels.solo)-9.5)<.1,'band gain raises the level after the master compressor');
   assert(outputLevels.max<=10**(-1/20)+1e-6&&outputLevels.max>=10**(-2/20),'band output stays near the ceiling on overload');
   assert.equal(outputLevels.bandCount,outputLevels.soloCount,'band gain leaves the count-in level unchanged');
 
