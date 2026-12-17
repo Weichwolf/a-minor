@@ -1,7 +1,7 @@
 const toGain = db => 10 ** (db / 20);
 const compressorDelay = .006;
 const butterworthQ = 20 * Math.log10(Math.SQRT1_2);
-const bandOutputDb = 19;
+const bandOutputDb = 9.5;
 const peakLimit = toGain(-1), peakKnee = toGain(-2);
 // Shape only residual peaks left above the output compressor's working range.
 const peakCurve = Float32Array.from({length:2049}, (_,i) => {
