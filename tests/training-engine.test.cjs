@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const AM=require('./practice-fixture.cjs')();
 vm.runInNewContext(fs.readFileSync('js/training-engine.js','utf8'),{AM});
+vm.runInNewContext(fs.readFileSync('js/training-score.js','utf8'),{AM});
 const {pitch,compare,analyze,prepare,generated}=AM.training;
 
 test('MIDI chords, wrong pitches, late entries, misses and extra attacks',()=>{
@@ -29,6 +30,9 @@ test('generator uses the selected focus section at every grade and silences only
     const skill=AM.practiceComposer.profiles[grade].skills[role][0];
     const task={grade,skill,seed:38478,start:0,end:4,speed:70};
     const music=generated(task,role);
+    const section=AM.trainingScore.sections(music,task,role)[0];
+    assert.equal(section.bars.length,4);
+    assert(section.bars.every(b=>b[role].notes.length));
     const seed=Number(music.link.split('/').at(-1));
     assert.equal(AM.practiceComposer.focusFor(grade,seed,'rock')[role],skill);
     const segment=prepare(music,task,role,false);
@@ -37,4 +41,21 @@ test('generator uses the selected focus section at every grade and silences only
     assert(!notes.some(e=>(e.data[0]&15)===AM.midi.channels[role]));
     assert(notes.some(e=>e.t>=segment.delay-.01));assert.equal(notes[0].data[1],37);
   }
+});
+test('imported passages preserve chords, triplets, rests, ties and measure numbers',()=>{
+  const music={written:[
+    {time:'4/4',key:'C',events:[]},
+    {time:'4/4',key:'C',events:[[0,48,5],[0,60,1/3],[0,64,1/3],[1/3,62,1/3],[2/3,64,1/3]]},
+    {time:'4/4',key:'C',events:[]},
+    {time:'12/8',key:'F',events:[[1.5,70,1.5]]}
+  ]};
+  const [first,last]=AM.trainingScore.sections(music,{start:1,end:4},'keys');
+  assert.equal(first.startBar,2);assert.equal(last.startBar,4);
+  const {notes,bass}=first.bars[0].keys;
+  assert.equal(notes[0].tuplet,3);assert(notes[2].tupletEnd);
+  assert.equal(notes[0].p.join(','),'C4,E4');
+  assert(bass[0].tie);assert.equal(first.bars[1].keys.bass[0].p,'C3');
+  assert.equal(last.bars[0].keys.notes[1].p,'Bb4');
+  for(const section of [first,last])for(const {keys} of section.bars)
+    for(const part of [keys.notes,keys.bass])assert.equal(part.reduce((t,n)=>t+AM.notation.ticks(n.d),0),AM.music.meter(section.time).len*24);
 });

@@ -35,6 +35,7 @@ def read(path, channels, learner=None):
     tick = seconds = 0
     tempos = [(0, 0, 500000)]
     meters = {0: (4, 4)}
+    keys = {0: "C"}
     held = defaultdict(deque)
     notes = defaultdict(list)
     for event in midi.merged_track:
@@ -44,16 +45,19 @@ def read(path, channels, learner=None):
             if not event.tempo:
                 raise ValueError('Invalid tempo')
             tempos.append((tick, seconds, event.tempo))
+        elif event.type == 'key_signature':
+            keys[tick] = event.key
         elif event.type == 'time_signature':
             meters[tick] = (event.numerator, event.denominator)
         elif event.type in ('note_on', 'note_off'):
             key = (event.channel, event.note)
             if event.type == 'note_on' and event.velocity:
-                note = [round(seconds, 6), event.note, event.velocity, .2, tick]
+                note = [round(seconds, 6), event.note, event.velocity, .2, tick, tick + ppq // 2]
                 notes[event.channel].append(note)
                 held[key].append(note)
             elif held[key]:
                 note = held[key].popleft()
+                note[5] = tick
                 note[3] = round(max(.02, seconds - note[0]), 6)
     if not channels:
         lead = next((ch for ch in notes if ch != 9), None)
@@ -97,6 +101,20 @@ def read(path, channels, learner=None):
     result['bars'][-1] = max(result['bars'][-1], max(ns[-1][0]+ns[-1][3] for ns in parts.values()))
     for role, rows in parts.items():
         result['parts'][role] = [row[:4] for row in rows if row[4] >= ticks[0]]
+    if learner:
+        # Engrave the selected part in musical time. Playback and grading
+        # still use the original seconds, including every tempo change.
+        signatures = sorted(keys)
+        written = []
+        for start in ticks[:-1]:
+            n, d = meters[changes[bisect.bisect_right(changes, start)-1]]
+            key = keys[signatures[bisect.bisect_right(signatures, start)-1]]
+            written.append(dict(time=f'{n}/{d}', key=key, events=[]))
+        for _, pitch, _, _, onset, release in parts[learner]:
+            i = bisect.bisect_right(ticks, onset)-1
+            if i >= 0:
+                written[i]['events'].append([(onset-ticks[i])/ppq, pitch, (release-onset)/ppq])
+        result['written'] = written
     return result
 
 
