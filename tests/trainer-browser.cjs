@@ -3,11 +3,10 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const {spawn,execFileSync}=require('node:child_process');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {randomUUID}=require('node:crypto');
 
 (async()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'a-minor-training-'));
-  const env={...process.env,AM_STATE:root,AM_HOST:'',AM_SETUP:'1',AM_LIBRARY:path.join(root,'absent'),AM_EXTRA:root};
+  const env={...process.env,AM_STATE:root,AM_HOST:'',AM_LOCAL_MAIL:'1',AM_LIBRARY:path.join(root,'absent'),AM_EXTRA:root};
   const python=process.env.AM_PYTHON||'python3';
   let server,browser;
   try{
@@ -15,6 +14,7 @@ const {randomUUID}=require('node:crypto');
     const sample=midi.notes([{midi:45,velocity:70,t:0,dur:.5}],1);
     fs.writeFileSync(path.join(root,'Test.mid'),sample);
     for(const cmd of ['migrate','scan_music'])execFileSync(python,['manage.py',cmd],{env});
+    execFileSync(python,['manage.py','allow_email','test@example.test'],{env});
     server=spawn(python,['-m','gunicorn','trainer.wsgi:application','--bind','127.0.0.1:0'],{env});
     const base=await new Promise((resolve,reject)=>{
       server.on('error',reject);server.on('exit',()=>reject(Error('Server ended')));
@@ -35,7 +35,7 @@ const {randomUUID}=require('node:crypto');
     await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');
     const navigation=async()=>page.locator('.top .links a').allTextContents();
     const links=await navigation();
-    assert.deepEqual(links,['Training','Theorie','Praxis','Griffbrett','MIDI','Bookmarks']);
+    assert.deepEqual(links,['Login','Theorie','Praxis','Griffbrett','MIDI','Bookmarks']);
     await page.setViewportSize({width:320,height:740});
     for(const route of ['practice','theory','fretboard','midi','bookmarks','practice/keys','credits']){
       await page.goto(base+'/#/'+route);
@@ -48,11 +48,18 @@ const {randomUUID}=require('node:crypto');
     await page.selectOption('#language','de');
     await page.click('a[href="/training/"]');
     assert.deepEqual(await navigation(),links);
-    assert.equal(await page.locator('.top [aria-current="page"]').innerText(),'Training');
+    assert.equal(await page.locator('.top [aria-current="page"]').innerText(),'Login');
     await page.setViewportSize({width:1280,height:800});
-    const password=randomUUID();
-    await page.fill('#id_username','local-test');
-    for(const field of await page.locator('[type=password]').all())await field.fill(password);
+    const email=page.locator('.login input[type=email]');
+    assert.equal(await page.locator('.login input:not([type=hidden])').count(),1);
+    await email.fill('test@example.test');
+    await page.click('.login button');
+    await page.waitForSelector('.login[role=status]');
+    const inbox=path.join(root,'outbox');
+    const message=fs.readFileSync(path.join(inbox,fs.readdirSync(inbox)[0]),'utf8');
+    const link=message.match(/http:\/\/[^\s]+\/training\/login\/#[\w-]+/)[0];
+    await page.goto(link);
+    assert.equal(new URL(page.url()).hash,'');
     await page.click('.login button');
     await page.waitForSelector('#play:enabled');
     await page.evaluate(()=>{
@@ -96,10 +103,13 @@ const {randomUUID}=require('node:crypto');
     });
     await page.click('#play');await page.waitForSelector('#next');
     assert.match(await page.innerText('#report'),/100 % Treffer/,await page.innerText('#feedback'));
-    await page.click('.account button');await page.waitForSelector('#id_password');
-    assert.equal(await page.locator('#id_password1').count(),0);
+    await page.click('.account button');await email.waitFor();
+    await page.goto(link);
+    await page.click('.login button');
+    await page.waitForSelector('.login [role=alert]');
+    assert.equal(await page.locator('[type=password]').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS public generator, first login, MIDI, resume, targeted generator, audio input, logout');
+    console.log('PASS public generator, email login, single use, MIDI, resume, targeted generator, audio input, logout');
   }finally{
     await browser?.close();server?.kill();
     fs.rmSync(root,{recursive:true,force:true});

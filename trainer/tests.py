@@ -5,11 +5,14 @@ from unittest.mock import patch
 
 import mido
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
+from django.core import mail
+from django.core.cache import cache
+from django.core.management import call_command, CommandError
+from django.utils import timezone
 from django.test import Client, TestCase, override_settings
 
 from . import course, library
-from .models import Piece, Attempt, Progress
+from .models import Piece, Attempt, Progress, LoginLink
 
 GOOD = dict(pitch=100, timing=100, missed=0, extra=0, offset=0, unverified=False, worst=0)
 
@@ -63,7 +66,7 @@ class Lessons(TestCase):
             self.assertEqual(Progress.objects.get().passes,0)
 
     def test_private_routes_and_validated_attempts(self):
-        self.assertContains(self.client.get('/'),'Training')
+        self.assertContains(self.client.get('/'),'Login')
         for route in ('plan', 'one/music','one/pdf'):
             self.assertEqual(self.client.get('/training/keys/'+route+'/').status_code,302)
         self.client.force_login(self.a)
@@ -83,8 +86,62 @@ class Lessons(TestCase):
         client=Client(enforce_csrf_checks=True)
         client.force_login(self.a)
         self.assertEqual(client.post('/training/keys/attempt/',{}).status_code,403)
-        with override_settings(LOCAL_SETUP=True):
-            self.assertNotContains(self.client.get('/training/'),'id_password1')
+
+
+class EmailLogin(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.email = 'piano@example.test'
+        call_command('allow_email', self.email)
+        self.user = get_user_model().objects.get(email=self.email)
+
+    def request_link(self):
+        self.client.post('/training/', {'email': self.email.upper()})
+        self.assertEqual(mail.outbox[-1].to, [self.email])
+        return mail.outbox[-1].body.split('#')[1].split()[0]
+
+    def test_only_approved_addresses_and_no_public_setup(self):
+        self.assertFalse(self.user.has_usable_password())
+        self.assertNotContains(self.client.get('/training/'), 'password')
+        unknown = self.client.post('/training/', {'email': 'other@example.test'})
+        self.assertEqual(len(mail.outbox), 0)
+        known = self.client.post('/training/', {'email': self.email})
+        self.assertEqual(unknown.content, known.content)
+        self.assertEqual(get_user_model().objects.count(), 1)
+        self.client.post('/training/', {'email': self.email.upper()})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(self.client.post('/training/', {'email': 'invalid'}).status_code, 400)
+        self.assertEqual(Client(enforce_csrf_checks=True).post('/training/', {'email': self.email}).status_code, 403)
+
+    def test_login_once_without_consuming_on_preview(self):
+        token = self.request_link()
+        self.assertNotEqual(LoginLink.objects.get().digest, token)
+        path = '/training/login/'
+        self.client.get(path)
+        self.assertEqual(self.client.get('/training/keys/plan/').status_code, 302)
+        self.assertEqual(Client(enforce_csrf_checks=True).post(path, {'token': token}).status_code, 403)
+        self.assertRedirects(self.client.post(path, {'token': token}), '/training/')
+        self.assertEqual(self.client.session['_auth_user_id'], str(self.user.pk))
+        self.client.post('/training/logout/')
+        self.assertEqual(self.client.post(path, {'token': token}).status_code, 400)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_expired_and_revoked(self):
+        token = self.request_link()
+        with patch('trainer.views.timezone.now', return_value=timezone.now()+timedelta(minutes=16)):
+            self.assertEqual(self.client.post('/training/login/', {'token': token}).status_code, 400)
+        self.user.is_active = False
+        self.user.save()
+        self.assertEqual(self.client.post('/training/login/', {'token': token}).status_code, 400)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_keep_existing_profile(self):
+        existing = get_user_model().objects.create_user('old')
+        call_command('allow_email', 'old@example.test', username='old')
+        existing.refresh_from_db()
+        self.assertEqual(existing.email, 'old@example.test')
+        with self.assertRaises(CommandError):
+            call_command('allow_email', 'OLD@example.test')
 
 
 class Import(TestCase):

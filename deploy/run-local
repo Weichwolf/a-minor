@@ -8,6 +8,6 @@ mkdir -p "$extra"
 mkdir -p -m 700 "$state"
 podman build --layers -t localhost/a-minor:dev .
 podman run -d --name a-minor-dev --userns=keep-id:uid=10001,gid=10001 \
-  -p 127.0.0.1:8080:8000 -e AM_SETUP=1 \
+  -p 127.0.0.1:8080:8000 -e AM_LOCAL_MAIL=1 \
   -v "$state:/state" -v "$library:/music/gigajam:ro" -v "$extra:/music/midi:ro" \
   localhost/a-minor:dev

@@ -8,7 +8,18 @@ STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
 LIBRARY = Path(os.environ.get('AM_LIBRARY', Path('/media') / Path.home().name / 'Data/Music/Gigajam'))
 EXTRA = Path(os.environ.get('AM_EXTRA', ROOT / 'local' / 'midi'))
 HOST = os.environ.get('AM_HOST')
-LOCAL_SETUP = not HOST and os.environ.get('AM_SETUP') == '1'
+LOCAL_MAIL = not HOST and os.environ.get('AM_LOCAL_MAIL') == '1'
+if LOCAL_MAIL:
+    EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend'
+    EMAIL_FILE_PATH = STATE / 'outbox'
+else:
+    EMAIL_HOST = os.environ.get('AM_SMTP_HOST', 'localhost')
+    EMAIL_PORT = int(os.environ.get('AM_SMTP_PORT', '587'))
+    EMAIL_HOST_USER = os.environ.get('AM_SMTP_USER', '')
+    EMAIL_HOST_PASSWORD = os.environ.get('AM_SMTP_PASSWORD', '')
+    EMAIL_USE_TLS = True
+    EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get('AM_FROM_EMAIL', 'a-minor <login@localhost>')
 ALLOWED_HOSTS = [HOST] if HOST else ['localhost', '127.0.0.1', '[::1]']
 key = STATE / 'secret'
 if not key.exists():
@@ -37,11 +48,6 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-]
-AUTH_PASSWORD_VALIDATORS = [
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 12}},
-    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
 ]
 TEMPLATES = [{'BACKEND': 'django.template.backends.django.DjangoTemplates', 'APP_DIRS': True,
               'OPTIONS': {'context_processors': ['django.contrib.auth.context_processors.auth']}}]
