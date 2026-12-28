@@ -3715,6 +3715,8 @@
     "wholePiece": "Whole piece",
     "loop": "Loop",
     "countIn": "One-bar count-in",
+    "masterVolume": "Master volume",
+    "pieceDetails": "Piece details",
     "guideVoice": "Your part in practice mode",
     "muted": "Muted",
     "quiet": "Quiet",

@@ -11,7 +11,7 @@ module.exports=async(browser,base)=>{
    window.ports=new Map(['band','drums'].map(id=>[id,{id,name:id,manufacturer:'test',state:localStorage.getItem('test-midi-offline')===id?'disconnected':'connected',send:(data,t)=>sent.push({id,data:[...data],t}),clear:()=>sent.push({id,clear:true})}]));
    window.access={outputs:ports};Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>access});
   });
-  await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');assert.equal(await page.locator('.track').count(),4);assert(await page.locator('#practice-transport').isHidden());
+  await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');assert.equal(await page.locator('.track').count(),4);
   assert.deepEqual(await page.locator('nav.top a:not(.brand)').allTextContents(),['Theorie','Praxis','Griffbrett','MIDI','Bookmarks']);
   await page.locator('.track[href="#/practice/keys"]').click();await ready();assert.equal(await page.inputValue('#rep-arrangement'),'solo');
   const stylesByGrade=await page.evaluate(()=>AM.practiceComposer.profiles.map(p=>p.styles));
@@ -19,7 +19,7 @@ module.exports=async(browser,base)=>{
    await page.selectOption('#language',language);
    for(const instrument of ['guitar','keys','bass','drums'])for(let grade=0;grade<6;grade++)for(const style of stylesByGrade[grade]){
     await go(instrument,grade,100+grade,style);
-    assert.equal(await page.locator('nav.top [data-transport]').count(),2);assert.equal(await page.locator('.rep-player [data-transport]').count(),0);
+    assert.equal(await page.locator('.rep-player [data-transport]').count(),2);
     const p=await page.evaluate(()=>AM.repertoire.current.piece),unique=p.sections.filter((s,i,ss)=>ss.findIndex(x=>x.name===s.name)===i);
     assert.equal(await page.locator('.rep-section').count(),unique.length);
     const rowStarts=[];let first=1;for(const {bars} of unique){for(let i=0;i<bars.length;i+=4)rowStarts.push(String(first+i));first+=bars.length;}
@@ -30,11 +30,11 @@ module.exports=async(browser,base)=>{
     const level=language==='de'?'Stufe':'Level';
     assert.deepEqual(await page.locator('#practice-grade option').allTextContents(),Array.from({length:6},(_,i)=>level+' '+i));
     assert.equal(await page.locator('#practice-grade').evaluate(e=>e.parentElement.firstChild.textContent.trim()),level);
-    assert((await page.locator('h1').innerText()).includes(level+' '+grade));assert((await page.locator('main > .lead,#repertoire-piece > .lead').last().innerText()).includes(level+' '+grade));
+    assert((await page.locator('h1').innerText()).includes(level+' '+grade));assert((await page.locator('.sheet .lead').innerText()).includes(p.time));
     assert(!/\bGrade\b/.test(await page.locator('main').innerText()));
     assert.equal(await page.locator('.practice-description').count(),1);assert.equal(await page.locator('#practice-grade option').count(),6);assert.equal(await page.locator('#practice-style option').count(),7);assert.equal(await page.locator('#practice-style option:enabled').count(),stylesByGrade[grade].length);assert.equal(await page.inputValue('#practice-style'),style);assert.equal(p.style,style);
     const id='0x'+(100+grade).toString(16).padStart(8,'0').toUpperCase();assert.equal(new URL(page.url()).hash.split('/').at(-1),id);assert((await page.title()).includes(id));
-    assert(await page.locator('#practice-controls').evaluate(e=>!!e.closest('.rep-player')&&e.previousElementSibling?.getAttribute('href')==='#/midi'));
+    assert(await page.locator('#practice-controls').evaluate(e=>!!e.closest('.rep-player')&&e.previousElementSibling?.querySelector('a')?.getAttribute('href')==='#/midi'));
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    }
   }
@@ -63,7 +63,7 @@ module.exports=async(browser,base)=>{
   await page.click('#practice-new');await page.waitForFunction(()=>AM.repertoire.current?.piece.style==='rock');await ready();await page.evaluate(()=>AM.bookmarks.remove('practice-0-gothic-91:keys'));
   assert.equal(pdfRequests.length,0,'PDF assets stay unloaded until a PDF is requested');
   for(const [grade,seed] of [[1,11],[3,11],[5,6],[5,11]]){
-   await go('keys',grade,seed,'blues');assert((await page.locator('.practice-description').innerText()).includes('12-Takt-Blues'));
+   await go('keys',grade,seed,'blues');await page.click('.sheet summary');assert((await page.locator('.practice-description').innerText()).includes('12-Takt-Blues'));
    const pending=page.waitForEvent('download');await page.click('#rep-pdf');const file=await pending,pdf=fs.readFileSync(await file.path());assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);await file.saveAs(`test-results/practice-blues-grade${grade}-seed${seed}.pdf`);
   }
   await go('keys',3,17);
@@ -103,18 +103,44 @@ module.exports=async(browser,base)=>{
   await go('keys',2,42);assert.equal(await page.inputValue('#rep-output'),'midi');await page.selectOption('#rep-arrangement','solo');await page.check('#rep-count');await page.evaluate(()=>sent=[]);await page.locator('[data-transport=listen]').click();await page.waitForTimeout(150);
   assert((await page.evaluate(()=>sent)).some(e=>e.data?.[0]===153&&e.data[1]===37),'solo retains audible count-in');await page.locator('[data-transport=listen]').click();await page.uncheck('#rep-count');await page.evaluate(()=>sent=[]);await page.locator('[data-transport=listen]').click();await page.waitForTimeout(150);
   assert((await page.evaluate(()=>sent)).filter(e=>e.data?.[0]>>4===9&&e.data[2]>0).every(e=>e.data[0]===147),'solo plays only the selected instrument');await page.locator('[data-transport=listen]').click();
-  await page.selectOption('#rep-output','browser');await page.selectOption('#rep-arrangement','band');await page.locator('[data-transport=listen]').click();await page.waitForFunction(()=>document.querySelector('[data-transport=listen]').dataset.playing==='playing');assert.equal(await page.locator('.rep-status').innerText(),'');await page.locator('[data-transport=listen]').click();assert.equal(await page.locator('[data-transport=listen]').innerText(),'▶ Anhören');
+  const master=async value=>page.locator('#rep-master').evaluate((input,value)=>{input.value=value;input.dispatchEvent(new Event('input'));},value);
+  await master(25);await page.reload();await ready();assert.equal(await page.inputValue('#rep-master'),'25');
+  await page.evaluate(()=>sent=[]);await page.locator('[data-transport=listen]').click();
+  await page.waitForFunction(()=>sent.some(e=>e.data?.[0]===179&&e.data[1]===11&&e.data[2]===64));
+  await page.locator('[data-transport=listen]').click();
+  await page.selectOption('#rep-output','browser');await page.selectOption('#rep-arrangement','band');await page.locator('[data-transport=listen]').click();await page.waitForFunction(()=>document.querySelector('[data-transport=listen]').dataset.playing==='playing');assert.equal(await page.locator('.rep-status').innerText(),'');
+  await page.waitForFunction(()=>AM.soundfont.engine.master.gain.value===.25);
+  await master(0);await page.waitForFunction(()=>AM.soundfont.engine.master.gain.value<.001);
+  assert.equal(await page.inputValue('[data-mix="3"]'),'100');
+  await master(100);await page.waitForFunction(()=>AM.soundfont.engine.master.gain.value>.999);
+  await page.locator('[data-transport=listen]').click();assert.equal(await page.locator('[data-transport=listen]').innerText(),'▶ Anhören');
+  await go('keys',4,5,'progressive');await page.uncheck('#rep-count');
   await page.evaluate(()=>{window.originals={play:AM.soundfont.play,stop:AM.soundfont.stop,time:Object.getOwnPropertyDescriptor(AM.soundfont,'currentTime')};window.testPosition=0;AM.soundfont.play=async bytes=>{window.playedSequence=AM.midi.decode(bytes);};AM.soundfont.stop=()=>{};Object.defineProperty(AM.soundfont,'currentTime',{configurable:true,get:()=>testPosition});});
   await page.locator('[data-transport=listen]').click();await page.waitForFunction(()=>document.querySelector('[data-transport=listen]').dataset.playing==='playing');
   await page.evaluate(()=>window.listenButton=document.querySelector('[data-transport=listen]'));
   await page.setViewportSize({width:390,height:844});await page.waitForSelector('.rep-player [data-transport=listen]');
   assert(await page.evaluate(()=>listenButton===document.querySelector('[data-transport=listen]')&&listenButton.dataset.playing==='playing'));
-  await page.setViewportSize({width:1920,height:1200});await page.waitForSelector('nav.top [data-transport=listen]');
+  await page.evaluate(()=>{
+   const {markers}=AM.repertoire.current.sequence;
+   testPosition=markers[1].t+(markers[2].t-markers[1].t)*.4;
+  });
+  await page.waitForFunction(()=>document.querySelector('.playing-row .svg')?.scrollLeft>0);
+  await page.evaluate(()=>{
+   const {markers}=AM.repertoire.current.sequence;
+   testPosition=markers[1].t+(markers[2].t-markers[1].t)*.55;
+  });
+  await page.waitForFunction(()=>document.querySelector('.rep-section.current .scorewrap:nth-child(2).playing-row .svg')?.scrollLeft===0);
+  await page.setViewportSize({width:1920,height:1200});await page.waitForSelector('.rep-player [data-transport=listen]');
   assert(await page.evaluate(()=>listenButton===document.querySelector('[data-transport=listen]')&&listenButton.dataset.playing==='playing'));
+  await page.setViewportSize({width:1280,height:540});
+  await page.evaluate(()=>testPosition=AM.repertoire.current.sequence.duration-.1);
+  await page.waitForFunction(()=>document.querySelector('#rep-scores').scrollTop>0);
+  await page.evaluate(()=>testPosition=0);
+  await page.waitForFunction(()=>document.querySelector('#rep-scores').scrollTop<10&&document.querySelector('.scorewrap').classList.contains('playing-row'));
   for(const marker of await page.evaluate(()=>AM.repertoire.current.sequence.markers)){
    await page.evaluate(t=>testPosition=t,marker.t+.05);await page.waitForFunction(label=>document.querySelectorAll('.rep-section.current').length===1&&document.querySelector('.rep-section.current').getAttribute('aria-label')===label,marker.label);
   }
-  await page.locator('[data-transport=listen]').click();await page.evaluate(()=>{AM.soundfont.play=originals.play;AM.soundfont.stop=originals.stop;Object.defineProperty(AM.soundfont,'currentTime',originals.time);});
+  await page.locator('[data-transport=listen]').click();assert.equal(await page.locator('.playing-row').count(),0);await page.evaluate(()=>{AM.soundfont.play=originals.play;AM.soundfont.stop=originals.stop;Object.defineProperty(AM.soundfont,'currentTime',originals.time);});
   const midiDownload=page.waitForEvent('download');await page.locator('.rep-downloads a[download]').click();const midiFile=await midiDownload;assert.equal(fs.readFileSync(await midiFile.path()).subarray(0,4).toString(),'MThd');
   await page.setViewportSize({width:390,height:844});
   for(const instrument of ['guitar','keys','bass','drums'])for(let grade=0;grade<6;grade++){
@@ -135,11 +161,14 @@ module.exports=async(browser,base)=>{
   }
   await go('keys',5,11);await page.screenshot({path:'test-results/practice-desktop.png',fullPage:true});assert.equal(popups,0);assert.deepEqual(errors,[]);
   for(const width of [1920,900,601]){
-   await page.setViewportSize({width,height:900});await page.waitForSelector('nav.top [data-transport=listen]');
-   assert(await page.evaluate(()=>{const buttons=document.querySelector('#practice-transport').getBoundingClientRect(),language=document.querySelector('.language').getBoundingClientRect();return buttons.right<=language.left&&Math.abs(buttons.top+buttons.height/2-language.top-language.height/2)<2&&document.documentElement.scrollWidth<=innerWidth;}),'buttons remain left of the language control');
+   await page.setViewportSize({width,height:900});await page.waitForSelector('.rep-player [data-transport=listen]');
+   assert(await page.evaluate(()=>{
+    const controls=document.querySelector('.rep-player').getBoundingClientRect(),sheet=document.querySelector('.sheet').getBoundingClientRect();
+    return (innerWidth>800?controls.right<=sheet.left:controls.bottom<=sheet.top)&&document.documentElement.scrollWidth<=innerWidth;
+   }),'controls beside the sheet or above it on narrow screens');
   }
   await page.goto(base+'/#/theory');await page.waitForSelector('.toc');
-  for(const width of [390,1920]){await page.setViewportSize({width,height:900});assert(await page.locator('#practice-transport').isHidden());assert.equal(await page.locator('nav.top [data-transport]').count(),0);}
+  for(const width of [390,1920]){await page.setViewportSize({width,height:900});assert.equal(await page.locator('nav.top [data-transport]').count(),0);}
   console.log('PASS 240 available style/grade/instrument/language combinations, grade-dependent styles and legacy scores, four blues PDFs, immutable bookmarks with JSON/CSV backup and import, MIDI persistence/reconnect, solo/band playback, variable forms, four-bar rows and 48 single-page direct PDF downloads');
  }finally{await context.close();}
 };

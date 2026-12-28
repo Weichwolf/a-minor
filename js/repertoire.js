@@ -1,19 +1,50 @@
 AM.repertoire = (() => {
   const I=AM.i18n,t=I.t,esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const labels={guitar:'guitarInstrument',keys:'keyboardInstrument',bass:'bassInstrument',drums:'drums'};
-  let catalog,run=0,mount=0,controls,transport,external,timer,stopAll=()=>{},draws=[],current,clearTransport=()=>{};
+  let catalog,run=0,mount=0,controls,transport,external,timer,stopAll=()=>{},draws=[],current;
   const cache=new Map();
   const json=async url=>{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)throw Error('repertoireLoadError');return r.json();};
   const ready=json('data/repertoire.json').then(data=>catalog=data);
   const link=(instrument,grade)=>'#/repertoire/'+instrument+(grade===undefined?'':'/'+grade);
   const title=instrument=>t(labels[instrument]);
-  function stop(){run++;clearInterval(timer);external?.stop();external=null;AM.soundfont.stop();if(transport?.isConnected)transport.querySelectorAll('[data-transport]').forEach(b=>{b.textContent=t(b.dataset.transport);delete b.dataset.playing;});if(controls?.isConnected)controls.querySelector('.rep-status').textContent='';}
-  function placeTransport(source){
-    const slot=document.querySelector('#practice-transport');if(!source||!slot)return;
-    const media=window.matchMedia('(min-width:601px)'),row=transport.parentElement,buttons=transport;
-    const move=()=>{if(media.matches){slot.replaceChildren(buttons);slot.hidden=false;}else{row.prepend(buttons);slot.hidden=true;}};
-    move();media.addEventListener('change',move);
-    clearTransport=()=>{media.removeEventListener('change',move);slot.replaceChildren();slot.hidden=true;};
+  function stop(){run++;clearPosition();clearInterval(timer);external?.stop();external=null;AM.soundfont.stop();if(transport?.isConnected)transport.querySelectorAll('[data-transport]').forEach(b=>{b.textContent=t(b.dataset.transport);delete b.dataset.playing;});if(controls?.isConnected)controls.querySelector('.rep-status').textContent='';}
+  function followScore(panel,sections,sequence){
+    const blocks=panel.querySelectorAll('.rep-section');
+    let previous,lastBar,lastWidth,lastHeight;
+    return position=>{
+      const n=sequence.markers.findLastIndex(marker=>marker.t<=position);
+      const i=sections.findIndex(s=>s.playbackIndices.includes(n));
+      if(i<0)return;
+      const start=sequence.markers[n].t,end=sequence.markers[n+1]?.t??sequence.duration;
+      const bars=sections[i].bars.length;
+      const bar=Math.min(bars-1,Math.floor((position-start)*bars/(end-start)));
+      const row=blocks[i].querySelectorAll('.scorewrap')[Math.floor(bar/4)];
+      if(!row)return;
+      if(row===previous&&lastBar===bar&&lastWidth===panel.clientWidth&&lastHeight===panel.clientHeight)return;
+      lastBar=bar;
+      lastWidth=panel.clientWidth;
+      lastHeight=panel.clientHeight;
+      if(row!==previous){
+        previous?.classList.remove('playing-row');
+        previous?.closest('.rep-section').classList.remove('current');
+        blocks[i].classList.add('current');
+        row.classList.add('playing-row');
+        previous=row;
+      }
+      const offset=row.getBoundingClientRect().top-panel.getBoundingClientRect().top;
+      if(offset<8||offset+row.offsetHeight>panel.clientHeight-8)
+        panel.scrollTop+=offset-Math.max(8,(panel.clientHeight-row.offsetHeight)*.22);
+      // On narrow screens follow the barlines of the engraved system.
+      const strip=row.firstElementChild;
+      if(strip.scrollWidth>strip.clientWidth){
+        const lines=strip.querySelectorAll('line.bar'),local=bar%4;
+        const x=local?lines[local-1].getBoundingClientRect().left-strip.getBoundingClientRect().left+strip.scrollLeft:0;
+        strip.scrollLeft=Math.max(0,x-16);
+      }
+    };
+  }
+  function clearPosition(){
+    current?.panel?.querySelectorAll('.current,.playing-row').forEach(el=>el.classList.remove('current','playing-row'));
   }
   const home=(spec='')=>AM.practice.page(spec.split('/')[0]);
   function page(spec) {
@@ -60,32 +91,67 @@ AM.repertoire = (() => {
       let levels=Object.fromEntries(Object.values(AM.midi.channels).map(ch=>[ch,1])),guide=0;
       try{const value=JSON.parse(localStorage.getItem('a-minor-repertoire-mix-'+instrument)||'null');if(value&&[0,.25,1].includes(value.guide))guide=value.guide;for(const ch of Object.values(AM.midi.channels)){const n=value?.levels?.[ch];if(Number.isFinite(n)&&n>=0&&n<=1)levels[ch]=n;}}catch{}
       let preferences={};try{preferences=JSON.parse(localStorage.getItem('a-minor-playback'))||{};}catch{}
+      let master=Number.isFinite(preferences.master)&&preferences.master>=0&&preferences.master<=1?preferences.master:1;
       let arrangement=preferences.arrangements?.[instrument]??(instrument==='keys'?'solo':'band');
       if(!['solo','band'].includes(arrangement))arrangement='solo';
-      const savePreferences=()=>{try{localStorage.setItem('a-minor-playback',JSON.stringify({...preferences,output:controls.querySelector('#rep-output').value,arrangements:{...preferences.arrangements,[instrument]:arrangement}}));}catch{}};
+      const savePreferences=()=>{try{localStorage.setItem('a-minor-playback',JSON.stringify({...preferences,master,output:controls.querySelector('#rep-output').value,arrangements:{...preferences.arrangements,[instrument]:arrangement}}));}catch{}};
       const effectiveLevels=()=>{const mix=Object.fromEntries(Object.entries(levels).map(([ch,value])=>[ch,source&&arrangement==='solo'&&Number(ch)!==9&&Number(ch)!==AM.midi.channels[instrument]?0:value]));if(instrument==='drums'&&activeMode==='practice'&&guide===0)mix[9]=1;return mix;};
+      const midiLevels=()=>Object.fromEntries(Object.entries(effectiveLevels()).map(([ch,value])=>[ch,value*master]));
       current={piece,instrument,sequence,bytes,score};
       const midiHref=source?URL.createObjectURL(new Blob([bytes],{type:'audio/midi'})):encodeURI(piece.midi);
       if(source)current.downloadURL=midiHref;
-      target.innerHTML=`<h1>${esc(piece.title)}</h1><p class="lead">${title(instrument)} · ${t('difficulty')} ${piece.grade} · ${esc(piece.key)} · ${piece.time} · ${source?writtenBars:piece.bars} ${t('bars')} · ${AM.music.meter(piece.time).symbol} = ${source?'<span id="rep-current-tempo">'+piece.tempo+'</span>':piece.tempo}${source?' · <span id="rep-duration"></span>':''}</p>${source?source.infoHTML:`<p>${esc(piece.description[I.language][instrument])}</p>`}${source?`<p class="practice-form small">${esc(source.formText)}</p>`:''}
-      <div class="rep-player player"><div class="row"><span class="rep-transport"><button data-transport="listen">${t('listen')}</button><button data-transport="practice">${t('practice')}</button></span><label>${t('playbackDestination')} <select id="rep-output"><option value="browser"${preferences.output==='midi'?'':' selected'}>${t('browserAudio')}</option><option value="midi"${preferences.output==='midi'?' selected':''}>MIDI Out</option></select></label><a href="#/midi">${t('midiSetup')}</a>${source?.controlsHTML??''}</div>
-      <div class="row"><label>${t('tempo')} <input id="rep-tempo" type="number" min="30" step="any" max="${240/AM.music.meter(piece.time).q}" value="${piece.tempo}"> ${AM.music.meter(piece.time).symbol}/min</label><label>${t('section')} <select id="rep-section"><option value="all">${t('wholePiece')}</option>${sections.map(s=>`<option value="${s.playbackIndices[0]}">${esc(s.name)} · ${s.startBar}–${s.startBar+s.bars.length-1}</option>`).join('')}</select></label><label><input id="rep-loop" type="checkbox"> ${t('loop')}</label><label><input id="rep-count" type="checkbox" checked> ${t('countIn')}</label></div>
-      <div class="row">${source?`<label>${t('arrangement')} <select id="rep-arrangement"><option value="solo"${arrangement==='solo'?' selected':''}>Solo</option><option value="band"${arrangement==='band'?' selected':''}>Band</option></select></label>`:''}<label>${t('guideVoice')} <select id="rep-guide"><option value="0"${guide===0?' selected':''}>${t('muted')}</option><option value="0.25"${guide===.25?' selected':''}>${t('quiet')}</option><option value="1"${guide===1?' selected':''}>${t('normal')}</option></select></label><div class="rep-mixer">${Object.entries(AM.midi.channels).map(([role,ch])=>`<label>${title(role)}<input type="range" data-mix="${ch}" min="0" max="100" step="1" value="${Math.round(levels[ch]*100)}"><output>${Math.round(levels[ch]*100)}%</output></label>`).join('')}</div></div><p class="rep-status small" role="status"></p><progress id="rep-progress" max="${sequence.duration}" value="0" aria-label="${t('playbackProgress')}"></progress></div>
-      <div class="row rep-downloads"><a download="${esc(piece.title)}.mid" href="${midiHref}">MIDI</a>${source?`<button id="rep-pdf">${t('downloadScore')}</button>`:`<a download href="${encodeURI(piece.dir+'/'+piece.title+' '+(instrument==='guitar'?'Guitar':'Keyboard')+'.pdf')}">PDF · ${title(instrument)}</a>`}${source?.partOptions?`<label>${t('instrument')} <select id="rep-part">${source.partOptions.map(p=>`<option value="${p.href}"${p.id===instrument?' selected':''}>${p.title}</option>`).join('')}</select></label>`:`<a href="${'#/piece/'+(instrument==='guitar'?'keys':'guitar')+'/'+piece.id}">${t('otherPart')}</a>`}</div>
-      <div id="rep-scores">${sections.map(s=>`<section class="rep-section" data-section="${s.playbackIndices[0]}" aria-label="${esc(s.name)}">${Array.from({length:source?Math.ceil(s.bars.length/4):1},()=>'<div class="scorewrap"><div class="svg"></div></div>').join('')}</section>`).join('')}</div>`;
+      const meter=AM.music.meter(piece.time);
+      const heading=source?`
+        <h1><span>${title(instrument)} · ${t('style_'+piece.style)} · ${t('difficulty')} ${piece.grade}</span>
+          <code>${AM.practice.identifier(piece.seed)}</code></h1>
+        <p class="lead">${esc(piece.key)} · ${piece.time} · ${writtenBars} ${t('bars')} · ${meter.symbol} = <span id="rep-current-tempo">${piece.tempo}</span> · <span id="rep-duration"></span></p>
+        <details><summary>${t('pieceDetails')}</summary>
+          <p class="practice-form small">${esc(source.formText)}</p>${source.infoHTML}
+        </details>`:`
+        <h1>${esc(piece.title)}</h1>
+        <p class="lead">${title(instrument)} · ${t('difficulty')} ${piece.grade} · ${esc(piece.key)} · ${piece.time} · ${piece.bars} ${t('bars')} · ${meter.symbol} = ${piece.tempo}</p>
+        <p>${esc(piece.description[I.language][instrument])}</p>`;
+      const downloads=`<div class="row rep-downloads"><a download="${esc(piece.title)}.mid" href="${midiHref}">MIDI</a>${source?`<button id="rep-pdf">${t('downloadScore')}</button>`:`<a download href="${encodeURI(piece.dir+'/'+piece.title+' '+(instrument==='guitar'?'Guitar':'Keyboard')+'.pdf')}">PDF · ${title(instrument)}</a>`}${source?.partOptions?`<label>${t('instrument')} <select id="rep-part">${source.partOptions.map(p=>`<option value="${p.href}"${p.id===instrument?' selected':''}>${p.title}</option>`).join('')}</select></label>`:`<a href="${'#/piece/'+(instrument==='guitar'?'keys':'guitar')+'/'+piece.id}">${t('otherPart')}</a>`}</div>`;
+      target.innerHTML=`${source?'':heading}
+      <div class="rep-player player">
+        <div class="playback">
+          <span class="rep-transport"><button data-transport="listen">${t('listen')}</button><button data-transport="practice">${t('practice')}</button></span>
+          <p class="rep-status small" role="status"></p><progress id="rep-progress" max="${sequence.duration}" value="0" aria-label="${t('playbackProgress')}"></progress>
+          <label class="master-level" title="${t('masterVolume')}">Master
+            <input type="range" id="rep-master" aria-label="${t('masterVolume')}" min="0" max="100" value="${Math.round(master*100)}">
+            <output>${Math.round(master*100)}%</output>
+          </label>
+        </div>
+        <div class="row"><label>${t('tempo')} <input id="rep-tempo" type="number" min="30" step="any" max="${240/AM.music.meter(piece.time).q}" value="${piece.tempo}"> ${AM.music.meter(piece.time).symbol}/min</label><label>${t('section')} <select id="rep-section"><option value="all">${t('wholePiece')}</option>${sections.map(s=>`<option value="${s.playbackIndices[0]}">${esc(s.name)} · ${s.startBar}–${s.startBar+s.bars.length-1}</option>`).join('')}</select></label><label><input id="rep-loop" type="checkbox"> ${t('loop')}</label><label><input id="rep-count" type="checkbox" checked> ${t('countIn')}</label></div>
+        <div class="row">${source?`<label>${t('arrangement')} <select id="rep-arrangement"><option value="solo"${arrangement==='solo'?' selected':''}>Solo</option><option value="band"${arrangement==='band'?' selected':''}>Band</option></select></label>`:''}<label>${t('guideVoice')} <select id="rep-guide"><option value="0"${guide===0?' selected':''}>${t('muted')}</option><option value="0.25"${guide===.25?' selected':''}>${t('quiet')}</option><option value="1"${guide===1?' selected':''}>${t('normal')}</option></select></label></div>
+        <div class="rep-mixer">${Object.entries(AM.midi.channels).map(([role,ch])=>`<label>${title(role)}<input type="range" data-mix="${ch}" min="0" max="100" step="1" value="${Math.round(levels[ch]*100)}"><output>${Math.round(levels[ch]*100)}%</output></label>`).join('')}</div>
+        <div class="row output"><label>${t('playbackDestination')} <select id="rep-output"><option value="browser"${preferences.output==='midi'?'':' selected'}>${t('browserAudio')}</option><option value="midi"${preferences.output==='midi'?' selected':''}>MIDI Out</option></select></label><a href="#/midi">${t('midiSetup')}</a></div>
+        ${source?.controlsHTML??''}
+        ${source?downloads:''}
+      </div>
+      ${source?`<div class="sheet"><header>${heading}</header>`:downloads}
+      <div id="rep-scores">${sections.map(s=>`<section class="rep-section" data-section="${s.playbackIndices[0]}" aria-label="${esc(s.name)}">${Array.from({length:source?Math.ceil(s.bars.length/4):1},()=>'<div class="scorewrap"><div class="svg"></div></div>').join('')}</section>`).join('')}</div>
+      ${source?'</div>':''}`;
       controls=target.querySelector('.rep-player');
-      transport=controls.querySelector('.rep-transport');placeTransport(source);
+      transport=controls.querySelector('.rep-transport');current.panel=target.querySelector('#rep-scores');
       const transportButtons=[...transport.querySelectorAll('[data-transport]')];
       target.querySelector('#rep-part')?.addEventListener('change',e=>{location.hash=e.target.value;});
       target.querySelector('#rep-pdf')?.addEventListener('click',async event=>{
         const button=event.currentTarget,status=target.querySelector('.rep-status');
         button.disabled=true;button.textContent=t('creatingScore');status.textContent='';
-        try{await AM.scorePDF.download(target,{title:piece.title,description:target.querySelector(':scope > .lead').textContent,form:source.formText,theory:AM.practiceInfo.text(piece,instrument),filename:piece.title+' '+title(instrument)+'.pdf'});}
+        try{await AM.scorePDF.download(target,{title:piece.title,description:title(instrument)+' · '+t('difficulty')+' '+piece.grade+' · '+target.querySelector('.sheet .lead').textContent,form:source.formText,theory:AM.practiceInfo.text(piece,instrument),filename:piece.title+' '+title(instrument)+'.pdf'});}
         catch{status.textContent=t('scoreDownloadError');}
         finally{button.disabled=false;button.textContent=t('downloadScore');}
       });
       const save=()=>{try{localStorage.setItem('a-minor-repertoire-mix-'+instrument,JSON.stringify({guide,levels}));}catch{}};
-      const updateMix=()=>{for(const input of controls.querySelectorAll('[data-mix]')){input.value=Math.round(levels[input.dataset.mix]*100);input.nextElementSibling.value=input.value+'%';}AM.soundfont.mix(effectiveLevels());external?.setMix(effectiveLevels());save();};
+      controls.querySelector('#rep-master').oninput=({target:input})=>{
+        master=input.valueAsNumber/100;
+        input.nextElementSibling.value=input.value+'%';
+        if(external)external.setMix(midiLevels());
+        else AM.soundfont.setMaster(master);
+        savePreferences();
+      };
+      const updateMix=()=>{for(const input of controls.querySelectorAll('[data-mix]')){input.value=Math.round(levels[input.dataset.mix]*100);input.nextElementSibling.value=input.value+'%';}AM.soundfont.mix(effectiveLevels());external?.setMix(midiLevels());save();};
       controls.querySelectorAll('[data-mix]').forEach(input=>input.oninput=()=>{levels[input.dataset.mix]=Number(input.value)/100;updateMix();});
       target.querySelector('#rep-guide').onchange=e=>{if(instrument==='drums'){stopAll();activeMode=null;}guide=Number(e.target.value);levels[AM.midi.channels[instrument]]=guide;updateMix();};
       target.querySelector('#rep-arrangement')?.addEventListener('change',e=>{stopAll();arrangement=e.target.value;updateMix();savePreferences();});
@@ -116,14 +182,22 @@ AM.repertoire = (() => {
         const data=index==='all'&&!count&&!solo&&!muteDrums?bytes:AM.midi.excerpt(sequence,{from,to,countIn:count,pulse,countInChannel,...(solo?{channels:[AM.midi.channels[instrument]]}:{}),...(muteDrums?{muteChannels:[9]}:{})});
         const loop=controls.querySelector('#rep-loop').checked,rate=input.valueAsNumber/piece.tempo;
         button.dataset.playing='loading';button.textContent=t('stop');status.textContent=t('soundfontLoading');
-        const finish=error=>{if(ticket!==run)return;clearInterval(timer);delete button.dataset.playing;button.textContent=t(mode);status.textContent=error?(t(error.message)||t('playError')):t('pieceFinished');target.querySelector('#rep-progress').value=error?0:to;};
+        const finish=error=>{if(ticket!==run)return;clearInterval(timer);clearPosition();delete button.dataset.playing;button.textContent=t(mode);status.textContent=error?(t(error.message)||t('playError')):t('pieceFinished');target.querySelector('#rep-progress').value=error?0:to;};
         try {
           if(useMIDI){
             if(!(solo?[AM.midi.channels[instrument],...(count?[9]:[])]:Object.values(AM.midi.channels)).every(ch=>AM.audio.portFor(ch))){status.innerHTML=`<a href="#/midi">${t('connectFirst')}</a>`;delete button.dataset.playing;button.textContent=t(mode);return;}
-            external=new AM.MIDIFilePlayer(AM.midi.decode(data),{rate,loop,loopStart:delay,levels:effectiveLevels(),portFor:ch=>AM.audio.portFor(ch),onEnd:finish});external.play();
-          }else await AM.soundfont.play(data,{rate,loop,loopStart:delay,levels:effectiveLevels(),practiceMix:source?arrangement:undefined,onEnd:finish});
+            external=new AM.MIDIFilePlayer(AM.midi.decode(data),{rate,loop,loopStart:delay,levels:midiLevels(),portFor:ch=>AM.audio.portFor(ch),onEnd:finish});external.play();
+          }else await AM.soundfont.play(data,{rate,loop,loopStart:delay,levels:effectiveLevels(),master,practiceMix:source?arrangement:undefined,onEnd:finish});
           if(ticket!==run)return;button.dataset.playing='playing';status.textContent=mode==='practice'?t('practice'):'';
-          timer=setInterval(()=>{if(!target.isConnected){stopAll();return;}const position=Math.max(from,Math.min(to,from+(external?.currentTime??AM.soundfont.currentTime)-delay));target.querySelector('#rep-progress').value=position;target.querySelectorAll('.rep-section').forEach((el,i)=>el.classList.toggle('current',sections[i].playbackIndices.some(n=>position>=sequence.markers[n].t&&position<(sequence.markers[n+1]?.t??sequence.duration))));},100);
+          const follow=source?followScore(current.panel,sections,sequence):null;
+          const tick=()=>{
+            if(!target.isConnected){stopAll();return;}
+            const position=Math.max(from,Math.min(to,from+(external?.currentTime??AM.soundfont.currentTime)-delay));
+            target.querySelector('#rep-progress').value=position;
+            if(follow)follow(position);
+            else target.querySelectorAll('.rep-section').forEach((el,i)=>el.classList.toggle('current',position>=sequence.markers[i].t&&position<(sequence.markers[i+1]?.t??sequence.duration)));
+          };
+          tick();timer=setInterval(tick,100);
         }catch(error){if(ticket===run){stop();status.textContent=t(error.message)||t('soundfontLoadError');}}
       };
       transportButtons.forEach(button=>button.onclick=()=>start(button.dataset.transport));
@@ -134,7 +208,7 @@ AM.repertoire = (() => {
       document.title=piece.title+' · '+title(instrument)+' · a-minor';
       target.dataset.ready='true';
       source?.onReady?.(target);
-    }catch(error){if(target.isConnected&&token===mount){clearTransport();clearTransport=()=>{};transport=null;target.innerHTML=`<p role="alert">${t('repertoireLoadError')}</p>`;}}
+    }catch(error){if(target.isConnected&&token===mount){transport=null;target.innerHTML=`<p role="alert">${t('repertoireLoadError')}</p>`;}}
   }
-  return {ready,home,page,generated,stop,configure:o=>{stopAll=o.stopAll;},resize:()=>draws.forEach(fn=>fn()),leave:()=>{mount++;draws=[];clearTransport();clearTransport=()=>{};transport=null;if(current?.downloadURL)URL.revokeObjectURL(current.downloadURL);current=null;},get current(){return current;}};
+  return {ready,home,page,generated,stop,configure:o=>{stopAll=o.stopAll;},resize:()=>draws.forEach(fn=>fn()),leave:()=>{mount++;draws=[];transport=null;if(current?.downloadURL)URL.revokeObjectURL(current.downloadURL);current=null;},get current(){return current;}};
 })();

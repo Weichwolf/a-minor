@@ -7,7 +7,7 @@ module.exports=async(browser,base)=>{
    await page.goto(base+`/#/practice/${instrument}/4/progressive/5`);await page.waitForSelector('#repertoire-piece[data-ready]');
    const original=await page.evaluate(()=>({piece:AM.repertoire.current.piece,bytes:[...AM.repertoire.current.bytes]}));
    assert(original.piece.sections.some(s=>s.variationOf==='A'));assert(original.piece.uniqueBars>=20);
-   assert((await page.locator('.practice-description').innerText()).includes('variierte Rückkehr von A'));
+   await page.click('.sheet summary');assert((await page.locator('.practice-description').innerText()).includes('variierte Rückkehr von A'));
    const index=original.piece.sections.findIndex(s=>s.name==='A′');await page.selectOption('#rep-section',String(index));
    assert((await page.locator('#rep-section option:checked').innerText()).startsWith('A′'));
    await page.click('#piece-bookmark');await page.reload();await page.waitForSelector('#repertoire-piece[data-ready]');
