@@ -5,8 +5,9 @@
 Der Generator spielt in sämtlichen Stilen Yamaha Grand Piano (GM 0), Fingered
 Bass (33), Clean Guitar (27) und Standard Drums (0 auf Kanal 10). Alte
 Gitarren-Lesezeichen werden beim Abspielen ebenfalls als Clean Guitar
-kodiert. Die übrigen Klänge der SoundFont-Auswahl kommen in der Theorie oder
-im Repertoire zum Einsatz.
+kodiert. Die Browserwiedergabe nutzt dieselben vier Klänge für Theorie und
+Repertoire. Die Messungen beziehen sich auf die unkomprimierte SF2-Quelle.
+Die Webversion verwendet die daraus erstellte [SF3-Auswahl](../../assets/soundfont/README.md).
 
 | Instrument | EQ | Kompressor (Schwelle, Verhältnis, Attack, Release) | Raum-Send |
 |---|---|---|---|

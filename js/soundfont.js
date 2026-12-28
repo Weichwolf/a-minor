@@ -2,32 +2,54 @@ AM.soundfont = (() => {
   let loading, engine, generation=0, masterLevel=1;
   const practiceCountChannel=15;
   const roles=Object.fromEntries(Object.entries(AM.midi.channels).map(([role,ch])=>[ch,role]));
-  const fetchBuffer = async url => {
-    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),30000);
-    try {const r=await fetch(url,{signal:controller.signal,cache:'no-cache'});if(!r.ok)throw Error('soundfontLoadError');return await r.arrayBuffer();}
-    finally {clearTimeout(timer);}
-  };
+  // Web Audio startup and worklet messages can also stall after the download.
+  async function bounded(task,ms=30000){
+    const controller=new AbortController();
+    let timer;
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('soundfontTimeout')),ms);
+    });
+    try{return await Promise.race([task(controller.signal),timeout]);}
+    catch(error){controller.abort();throw error;}
+    finally{clearTimeout(timer);}
+  }
+  async function fetchBank(signal){
+    const response=await fetch('assets/soundfont/FluidR3-practice.sf3',{signal});
+    if(!response.ok)throw Error('soundfontLoadError');
+    const data=await response.arrayBuffer();
+    const view=new DataView(data);
+    if(data.byteLength<12||view.getUint32(0)!==0x52494646||view.getUint32(4,true)+8!==data.byteLength||view.getUint32(8)!==0x7366626b)
+      throw Error('soundfontLoadError');
+    return data;
+  }
   async function ready() {
-    if(!loading)loading=(async()=>{
-      const context=AM.audio.get();await context.resume();
-      const [lib,core,mixGraph,data,balance]=await Promise.all([import('../assets/vendor/spessasynth.js'),import('../assets/vendor/spessasynth-core.js'),import('./practice-mix.mjs'),fetchBuffer('assets/soundfont/FluidR3-a-minor.sf2'),fetchBuffer('assets/soundfont/balance.json').then(b=>JSON.parse(new TextDecoder().decode(b)))]);
+    if(!loading)loading=bounded(async signal=>{
+      const context=AM.audio.get();
+      const [lib,core,mixGraph,data,balance]=await Promise.all([
+        import('../assets/vendor/spessasynth.js'),import('../assets/vendor/spessasynth-core.js'),
+        import('./practice-mix.mjs'),fetchBank(signal),
+        fetch('assets/soundfont/balance.json',{signal}).then(r=>r.json()),
+        context.resume(),context.audioWorklet.addModule('assets/vendor/spessasynth_processor.min.js')
+      ]);
       if(!Number.isFinite(balance.drumBusDb)||balance.drumBusDb<0||balance.drumBusDb>12)throw Error('soundfontLoadError');
-      await context.audioWorklet.addModule('assets/vendor/spessasynth_processor.min.js');
+      signal.throwIfAborted();
       const synth=new lib.WorkletSynthesizer(context,{eventsEnabled:true});synth.setLogLevel(false,false,false);
-      try {
-        await synth.soundBankManager.addSoundBank(data,'fluid');await synth.isReady;
-        const gain=new GainNode(context,{gain:0}), previewMix=new GainNode(context,{gain:.6});
-        const limiter=mixGraph.createPeakCompressor(context);
-        const peakCeiling=mixGraph.createPeakCeiling(context);
-        const master=context.createGain();
-        synth.connect(previewMix).connect(gain).connect(limiter).connect(peakCeiling).connect(master).connect(context.destination);
-        const sequencer=new lib.Sequencer(synth,{skipToFirstNoteOn:false});
-        sequencer.eventHandler.timeDelay=0;
-        const drumGain=10**(balance.drumBusDb/20);
-        engine={context,synth,gain,master,previewMix,limiter,peakCeiling,createPracticeMix:mixGraph.createPracticeMix,
-          practiceMixEnabled:false,sequencer,MIDI:core.BasicMIDI,drumGain};return engine;
-      } catch(error){synth.destroy();throw error;}
-    })().catch(error=>{loading=null;throw error;});
+      const destroy=()=>synth.destroy();
+      signal.addEventListener('abort',destroy,{once:true});
+      await synth.soundBankManager.addSoundBank(data,'fluid');
+      await synth.isReady;
+      signal.throwIfAborted();
+      const gain=new GainNode(context,{gain:0}), previewMix=new GainNode(context,{gain:.6});
+      const limiter=mixGraph.createPeakCompressor(context);
+      const peakCeiling=mixGraph.createPeakCeiling(context);
+      const master=context.createGain();
+      synth.connect(previewMix).connect(gain).connect(limiter).connect(peakCeiling).connect(master).connect(context.destination);
+      const sequencer=new lib.Sequencer(synth,{skipToFirstNoteOn:false});
+      sequencer.eventHandler.timeDelay=0;
+      const drumGain=10**(balance.drumBusDb/20);
+      return {practicePresets:mixGraph.practicePresets,context,synth,gain,master,previewMix,limiter,peakCeiling,createPracticeMix:mixGraph.createPracticeMix,
+        practiceMixEnabled:false,sequencer,MIDI:core.BasicMIDI,drumGain};
+    }).then(value=>engine=value).catch(error=>{loading=null;throw error;});
     return loading;
   }
   function mix(levels={}, smooth=true) {
@@ -92,9 +114,17 @@ AM.soundfont = (() => {
   async function play(bytes,{loop=false,loopStart=0,rate=1,levels={},master=1,practiceMix,onEnd=()=>{}}={}) {
     if(!Number.isFinite(rate)||rate<=0||rate>8)throw Error('Invalid playback rate');
     stop();setMaster(master);const run=generation,e=await ready();if(run!==generation)return;
-    await e.context.resume();if(run!==generation)return;
+    const decoded=AM.midi.decode(bytes);
+    if(e.context.state!=='running')await bounded(()=>e.context.resume(),8000);
+    if(run!==generation)return;
     e.synth.stopAll(true);
-    const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),parsed=e.MIDI.fromArrayBuffer(buffer,'a-minor.mid'),decoded=AM.midi.decode(bytes);
+    const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),parsed=e.MIDI.fromArrayBuffer(buffer,'a-minor.mid');
+    // Older scores may request other GM patches. Only change the browser copy.
+    for(const track of parsed.tracks)for(const event of track.events){
+      if(event.statusByte>>4!==12)continue;
+      const role=roles[event.statusByte&15];
+      if(role)event.data[0]=e.practicePresets[role].program;
+    }
     if(!Number.isFinite(loopStart)||loopStart<0||loopStart>=decoded.duration)throw Error('Invalid loop start');
     parsed.loop={start:parsed.secondsToMIDITicks(loopStart),end:decoded.endTick,type:'hard'};parsed.lastVoiceEventTick=decoded.endTick;parsed.duration=decoded.duration;
     const loaded=await new Promise((resolve,reject)=>{
