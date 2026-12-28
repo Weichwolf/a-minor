@@ -42,6 +42,10 @@ const {randomUUID}=require('node:crypto');
       await page.waitForSelector('main h1');
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),route);
     }
+    await page.setViewportSize({width:445,height:740});
+    await page.selectOption('#language','en');
+    assert(await page.locator('.top .links').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.selectOption('#language','de');
     await page.click('a[href="/training/"]');
     assert.deepEqual(await navigation(),links);
     assert.equal(await page.locator('.top [aria-current="page"]').innerText(),'Training');
