@@ -6,7 +6,7 @@ Learn to read music and understand what you play. A bilingual (English/German), 
 
 ## Features
 
-- **Practice:** reproducible pieces for Levels 0–5, with gradually expanding keys, scales and styles. Rock and Doom start at Level 0, Blues at 1, Gothic and Baroque at 2, Lounge at 3, and Progressive at 4. Each piece includes four written parts, contrasting sections, a short explanation of its harmony and intervals, and band or solo playback.
+- **Practice:** reproducible pieces for Levels 0–5, with gradually expanding keys, scales and styles. Rock and Doom start at Level 0, Blues at 1, Gothic and Baroque at 2, Lounge at 3, and Progressive at 4. Each piece includes four written parts, contrasting sections, a short explanation of its harmony and intervals, and band or solo playback. The score follows playback through repeats and section loops. Master adjusts the entire mix, including the count-in, and remembers the level across pieces.
 - **Theory:** a reading companion for desktop and mobile, with 34 chapters, five appendices and 250 original notation examples. No assignments or progress tracking.
 - **Fretboard:** explore notes, scales and intervals in all-fourths guitar tuning, including minor/major pentatonic and blues scales.
 - **MIDI:** internal audio or external devices, with saved routing and mixer settings.

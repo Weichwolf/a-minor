@@ -3715,6 +3715,8 @@
     "wholePiece": "Ganzes Stück",
     "loop": "Wiederholen",
     "countIn": "Ein Takt einzählen",
+    "masterVolume": "Gesamtlautstärke",
+    "pieceDetails": "Stückdetails",
     "guideVoice": "Eigene Stimme beim Üben",
     "muted": "Stumm",
     "quiet": "Leise",
