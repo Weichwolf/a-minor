@@ -632,7 +632,7 @@ AM.practiceComposer = (() => {
     piece.durationSeconds=D.seconds(piece);piece.targetDurationSeconds=profile.durationSeconds;
     AM.practicePhrasing.releaseQuickChords(piece);
 
-    return{piece,score:piece,bytes:AM.practiceGenerator.encode(piece)};
+    return{piece,score:piece,bytes:AM.practiceGenerator.encode(piece),focusSections};
   }
   return{styles,availableStyles,styleForGrade,styleGrade,instruments,profiles,generate,selectionFor:(grade,seed,style)=>{const s=settings(grade,seed,style),motif=T.plan(grade,seed>>>0,style);return{focus:s.roleFocus,key:s.key,family:motif.family,rhythm:s.rhythmicFigure,recipe:s.recipe.id};},focusFor:(grade,seed,style)=>settings(grade,seed,style).roleFocus};
 })();

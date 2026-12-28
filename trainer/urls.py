@@ -1,0 +1,11 @@
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path('', views.generator),
+    path('training/', views.home),
+    path('training/logout/', views.signout),
+    path('training/<str:role>/plan/', views.dashboard),
+    path('training/<str:role>/attempt/', views.submit),
+    path('training/<str:role>/<str:pk>/<str:kind>/', views.media),
+]

@@ -1,0 +1,91 @@
+// Run with a Python environment containing requirements.txt on PATH.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {spawn,execFileSync}=require('node:child_process');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {randomUUID}=require('node:crypto');
+
+(async()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'a-minor-training-'));
+  const env={...process.env,AM_STATE:root,AM_HOST:'',AM_SETUP:'1',AM_LIBRARY:path.join(root,'absent'),AM_EXTRA:root};
+  const python=process.env.AM_PYTHON||'python3';
+  let server,browser;
+  try{
+    const {midi}=require('./practice-fixture.cjs')();
+    const sample=midi.notes([{midi:45,velocity:70,t:0,dur:.5}],1);
+    fs.writeFileSync(path.join(root,'Test.mid'),sample);
+    for(const cmd of ['migrate','scan_music'])execFileSync(python,['manage.py',cmd],{env});
+    server=spawn(python,['-m','gunicorn','trainer.wsgi:application','--bind','127.0.0.1:0'],{env});
+    const base=await new Promise((resolve,reject)=>{
+      server.on('error',reject);server.on('exit',()=>reject(Error('Server ended')));
+      server.stderr.on('data',data=>{
+        const match=String(data).match(/http:\/\/127\.0\.0\.1:\d+/);
+        if(match)resolve(match[0]);
+      });
+    });
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
+      args:['--no-sandbox','--disable-audio-output']});
+    const page=await browser.newPage(),errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(()=>{
+      const port={state:'connected',open:async()=>{}};
+      Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({inputs:new Map([['test',port]])})});
+      window.port=port;
+    });
+    await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');
+    await page.click('a[href="/training/"]');
+    const password=randomUUID();
+    await page.fill('#id_username','local-test');
+    for(const field of await page.locator('[type=password]').all())await field.fill(password);
+    await page.click('.login button');
+    await page.waitForSelector('#play:enabled');
+    await page.evaluate(()=>{
+      const play=AM.soundfont.play;
+      AM.soundfont.play=async(...args)=>{
+        await play(...args);
+        const song=AM.midi.decode(args[0]);
+        const onset=song.events.filter(e=>e.data[0]===153&&e.data[2]>0)[4].t;
+        const timer=setInterval(()=>{
+          if(AM.soundfont.currentTime<onset)return;
+          clearInterval(timer);
+          port.onmidimessage({data:[144,45,70],timeStamp:performance.now()});
+        },5);
+      };
+    });
+    await page.click('#play');await page.waitForSelector('#next');
+    assert.match(await page.innerText('#report'),/^100 %/);
+    await page.reload();await page.waitForSelector('#play:enabled');
+    assert.equal(await page.innerText('#goal'),'1 / 6');
+    assert.match(await page.innerText('#tempo'),/85 %/);
+    await page.click('[data-queue="1"]');await page.waitForSelector('#play:enabled');
+    assert.match(await page.innerText('#kind'),/Generator/i);
+    await page.click('[data-role=guitar]');await page.waitForSelector('#play:enabled');
+    assert.equal(await page.innerText('#goal'),'0 / 6');
+    await page.evaluate(()=>{
+      navigator.mediaDevices.getUserMedia=async()=>{
+        const ctx=AM.audio.get(),dest=ctx.createMediaStreamDestination();
+        const tone=ctx.createOscillator(),gain=ctx.createGain();
+        tone.frequency.value=110;gain.gain.value=0;
+        tone.connect(gain).connect(dest);tone.start();
+        const play=AM.soundfont.play;
+        AM.soundfont.play=async(...args)=>{
+          await play(...args);
+          const events=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===153&&e.data[2]>0);
+          const time=ctx.currentTime+events[4].t-AM.soundfont.currentTime;
+          gain.gain.setValueAtTime(.35,time);
+          gain.gain.setValueAtTime(0,time+.25);
+        };
+        return dest.stream;
+      };
+    });
+    await page.click('#play');await page.waitForSelector('#next');
+    assert.match(await page.innerText('#report'),/100 % Treffer/,await page.innerText('#feedback'));
+    await page.click('.account button');await page.waitForSelector('#id_password');
+    assert.equal(await page.locator('#id_password1').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS public generator, first login, MIDI, resume, targeted generator, audio input, logout');
+  }finally{
+    await browser?.close();server?.kill();
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+})().catch(e=>{console.error(e);process.exitCode=1;});
