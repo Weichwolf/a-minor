@@ -139,7 +139,7 @@ AM.repertoire = (() => {
       target.querySelector('#rep-pdf')?.addEventListener('click',async event=>{
         const button=event.currentTarget,status=target.querySelector('.rep-status');
         button.disabled=true;button.textContent=t('creatingScore');status.textContent='';
-        try{await AM.scorePDF.download(target,{title:piece.title,description:target.querySelector(':scope > .lead').textContent,form:source.formText,theory:AM.practiceInfo.text(piece,instrument),filename:piece.title+' '+title(instrument)+'.pdf'});}
+        try{await AM.scorePDF.download(target,{title:piece.title,description:title(instrument)+' · '+t('difficulty')+' '+piece.grade+' · '+target.querySelector('.sheet .lead').textContent,form:source.formText,theory:AM.practiceInfo.text(piece,instrument),filename:piece.title+' '+title(instrument)+'.pdf'});}
         catch{status.textContent=t('scoreDownloadError');}
         finally{button.disabled=false;button.textContent=t('downloadScore');}
       });
