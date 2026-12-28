@@ -11,6 +11,21 @@ async function render({ch=3,program=0,note=60,velocity=80,off=1,seconds=4,change
  const rms=(a,b)=>{let sum=0;for(let i=Math.floor(a*rate);i<Math.floor(b*rate);i++)sum+=(left[i]**2+right[i]**2)/2;return Math.sqrt(sum/((b-a)*rate));};let peak=0,jump=0;for(let i=1;i<left.length;i++){peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));jump=Math.max(jump,Math.abs(left[i]-left[i-1]));assert(Number.isFinite(left[i]));}const frequency=()=>{const start=Math.round(.7*rate),size=Math.round(.15*rate);let best=-Infinity,period=0;for(let lag=70;lag<=130;lag++){let cross=0,a=0,b=0;for(let i=0;i<size;i++){const x=left[start+i],y=left[start+i+lag];cross+=x*y;a+=x*x;b+=y*y;}const value=cross/Math.sqrt(a*b);if(value>best){best=value;period=lag;}}return rate/period;};return {frequency:frequency(),before:rms(0,.09),attack:rms(.12,.3),held:rms(.5,.7),tail:rms(1.4,1.8),late:rms(3,3.5),peak,jump,rms};
 }
 
+test('the web SoundFont contains just the four practice programs and decodable samples',async()=>{
+ await ready;
+ const data=fs.readFileSync('assets/soundfont/FluidR3-practice.sf3');
+ assert(data.length<bytes.length/10);
+ await core.BasicSoundBank.isSF3DecoderReady;
+ const web=core.SoundBankLoader.fromArrayBuffer(data.buffer.slice(data.byteOffset,data.byteOffset+data.length));
+ assert.deepEqual(web.presets.map(p=>[p.program,p.isGMGSDrum]),[[0,false],[27,false],[33,false],[0,true]]);
+ for(const sample of web.samples){
+  assert(sample.isCompressed);
+  const audio=sample.getAudioData();
+  assert(audio.some(value=>value!==0)&&audio.every(Number.isFinite),sample.name);
+  assert(sample.loopEnd<=audio.length,sample.name);
+ }
+});
+
 test('FluidR3 selection is intact, MIT licensed, and contains every used melodic/drum preset',async()=>{
  await ready;assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.sha256);assert.equal(bytes.length,manifest.bytes);assert.match(fs.readFileSync('assets/soundfont/LICENSE.txt','utf8'),/Permission is hereby granted/);assert.equal(manifest.license,'MIT');
  for(const p of JSON.parse(fs.readFileSync('data/repertoire.json')).pieces)for(const [role,program]of Object.entries(p.programs))assert(bank.presets.some(p=>p.program===program&&p.isGMGSDrum===(role==='drums')));

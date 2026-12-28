@@ -98,9 +98,9 @@
             if (run !== previewRun) return;
             resetPreview(); if (error) status.textContent = t('previewInterrupted');
           });
-        } catch {
+        } catch (error) {
           if (run !== previewRun || !button.isConnected) return;
-          resetPreview(); status.textContent = t('soundfontLoadError');
+          resetPreview(); status.textContent = t(error.message==='soundfontTimeout'?'soundfontTimeout':'soundfontLoadError');
         }
       };
       scoreDraws.add(draw); draw();
