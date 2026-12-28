@@ -11,7 +11,13 @@ Mit rootless Podman im Repository ausführen. Der Standardpfad für Gigajam ist 
 podman logs a-minor-dev
 ```
 
-Unter [localhost:8080/training/](http://localhost:8080/training/) das erste Konto einrichten. Die lokale Einrichtung ist nur aktiv, wenn `AM_SETUP=1` gesetzt ist, kein `AM_HOST` konfiguriert wurde und noch kein Benutzer existiert. Die Seite danach über „Anmelden“ öffnen. Den Einrichtungsmodus ausschließlich auf dem eigenen Rechner mit Loopback-Bindung verwenden.
+Nur freigegebene Adressen können sich einloggen. Die Freigabe erfolgt einmalig im Container. Bei einem vorhandenen Konto ohne Adresse zusätzlich `--username BISHERIGER_NAME` angeben, damit Trainingsverlauf und Fortschritt erhalten bleiben.
+
+```sh
+podman exec a-minor-dev python manage.py allow_email name@example.org
+```
+
+Unter [Login](http://localhost:8080/training/) die freigegebene E-Mail-Adresse eingeben. Der lokale Container schreibt Nachrichten in sein Testpostfach `/state/outbox`. Auf dem Host liegt es unter `~/.local/share/a-minor/outbox` oder `$AM_STATE/outbox`. Die neueste Datei im Texteditor öffnen, den vollständigen Link einschließlich des Teils nach `#` im Browser aufrufen und „Zum Übungsplan“ wählen. Jeder Link ist 15 Minuten gültig. Ein erfolgreicher Login entwertet alle ausstehenden Links dieser Adresse. Die Dateien enthalten private Login-Links und können nach Gebrauch gelöscht werden. Es erfolgt kein externer Versand.
 
 Die SQLite-Datenbank und der Django-Schlüssel liegen im Hostverzeichnis `~/.local/share/a-minor` oder unter `AM_STATE`. Bei einem Neubau bleiben beide erhalten. Für eine konsistente Offline-Sicherung den Container stoppen, das ganze Zustandsverzeichnis sichern und die Musikbibliothek separat aufbewahren. Das Image enthält keine persönlichen Trainingsdaten oder Gigajam-Dateien.
 
@@ -56,7 +62,7 @@ podman exec a-minor-dev python manage.py scan_music
 
 ## Späterer Serverbetrieb
 
-Ein rootless Podman-Container auf Hetzner und Caddy auf dem Host genügen für die erste private Installation. Caddy übernimmt [automatisches HTTPS](https://caddyserver.com/docs/automatic-https). Die Vorlage `deploy/Caddyfile` erwartet den Hostnamen in `AM_HOST`. Für den App-Container ebenfalls `AM_HOST` setzen, die lokale Ersteinrichtung weglassen und den App-Port nur auf 127.0.0.1 binden. Dann setzt Django sichere Cookies und erwartet HTTPS am Proxy. Konten über `python manage.py createsuperuser` im Container einrichten. Vor der Freigabe [Djangos Deployment-Checkliste](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) durchgehen, Sicherung und Wiederherstellung prüfen sowie die Webzugriffe begrenzen. Keine öffentliche Registrierung. Bei mehreren gleichzeitigen Schreibern PostgreSQL prüfen.
+Ein rootless Podman-Container auf Hetzner und Caddy auf dem Host genügen für die erste private Installation. Caddy übernimmt [automatisches HTTPS](https://caddyserver.com/docs/automatic-https). Die Vorlage `deploy/Caddyfile` erwartet den Hostnamen in `AM_HOST`. Für den App-Container ebenfalls `AM_HOST` setzen, den lokalen Testversand weglassen und den App-Port nur auf 127.0.0.1 binden. Dann setzt Django sichere Cookies und erwartet HTTPS am Proxy. Für die Zustellung über SMTP mit STARTTLS die Variablen `AM_SMTP_HOST`, `AM_SMTP_PORT` (Standard 587), `AM_SMTP_USER`, `AM_SMTP_PASSWORD` und `AM_FROM_EMAIL` am Container konfigurieren. Zugangsdaten außerhalb des Repositorys verwalten. Mit gesetztem `AM_HOST` ist das lokale Testpostfach deaktiviert. Weitere Adressen mit `python manage.py allow_email` im Container freigeben. Vor der Freigabe [Djangos Deployment-Checkliste](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) durchgehen, Sicherung und Wiederherstellung prüfen sowie die Webzugriffe begrenzen. Keine öffentliche Registrierung. Bei mehreren gleichzeitigen Schreibern PostgreSQL prüfen.
 
 ## Tests
 

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <base href="/">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Training · a-minor</title>
+  <title>{% if user.is_authenticated %}Übungsplan{% else %}Login{% endif %} · a-minor</title>
   <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/training.css">
 </head>
 <body>
-<nav class="top"><a class="brand" href="/#/"><svg aria-hidden="true" width="29" height="29" viewBox="0 0 29 29" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M2 13v4m6-10v15M14 3v23M20 9v11m6-8v6"/></svg>a-minor</a><div class="links"><a class="active" aria-current="page" href="/training/">Training</a><a href="/#/theory">Theorie</a><a href="/#/practice">Praxis</a><a href="/#/fretboard">Griffbrett</a><a href="/#/midi">MIDI</a><a href="/#/bookmarks">Bookmarks</a></div>
-  {% if user.is_authenticated %}<form class="account" action="/training/logout/" method="post">{% csrf_token %}<span>{{ user.username }}</span><button>Abmelden</button></form>{% endif %}
+<nav class="top"><a class="brand" href="/#/"><svg aria-hidden="true" width="29" height="29" viewBox="0 0 29 29" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M2 13v4m6-10v15M14 3v23M20 9v11m6-8v6"/></svg>a-minor</a><div class="links"><a class="active" aria-current="page" href="/training/">{% if user.is_authenticated %}Übungsplan{% else %}Login{% endif %}</a><a href="/#/theory">Theorie</a><a href="/#/practice">Praxis</a><a href="/#/fretboard">Griffbrett</a><a href="/#/midi">MIDI</a><a href="/#/bookmarks">Bookmarks</a></div>
+  {% if user.is_authenticated %}<form class="account" action="/training/logout/" method="post">{% csrf_token %}<span>{{ user.email }}</span><button>Abmelden</button></form>{% endif %}
 </nav>
 <main>{% block content %}{% endblock %}</main>
 </body></html>
