@@ -1,10 +1,14 @@
 # a-minor
 
-Learn to read music and understand what you play. A bilingual (English/German), static web app for **electric guitar, keyboard, bass and drums** — no account or build step required.
+Learn to read music and understand what you play. The public bilingual generator for **electric guitar, keyboard, bass and drums** works without an account. The private trainer uses Django and SQLite.
 
 **[Open a-minor.ch](https://a-minor.ch)**
 
-## Features
+## Private training
+
+Run `./deploy/run-local` with rootless Podman, then open [your training plan](http://localhost:8080/training/). The German trainer uses your privately mounted Gigajam library and focused generator exercises. It tracks keyboard MIDI and guitar audio attempts separately. See [setup, course design, input calibration and MIDI import](docs/TRAINING.md).
+
+## Public features
 
 - **Practice:** reproducible pieces for Levels 0–5, with gradually expanding keys, scales and styles. Rock and Doom start at Level 0, Blues at 1, Gothic and Baroque at 2, Lounge at 3, and Progressive at 4. Each piece includes four written parts, contrasting sections, a short explanation of its harmony and intervals, and band or solo playback. The score follows playback through repeats and section loops. Master adjusts the entire mix, including the count-in, and remembers the level across pieces.
 - **Theory:** a reading companion for desktop and mobile, with 34 chapters, five appendices and 250 original notation examples. No assignments or progress tracking.
@@ -18,7 +22,7 @@ Each style has five original motif families, with occasional melodic and arrange
 
 Download complete MIDI files or a **single-page PDF directly**, without a print dialog. Bookmarks and preferences stay in browser storage; export JSON before clearing site data or changing browsers.
 
-## Run locally
+## Run only the static generator locally
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1

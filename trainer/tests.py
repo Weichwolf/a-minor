@@ -1,0 +1,111 @@
+from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import mido
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import Client, TestCase, override_settings
+
+from . import course, library
+from .models import Piece, Attempt, Progress
+
+GOOD = dict(pitch=100, timing=100, missed=0, extra=0, offset=0, unverified=False, worst=0)
+
+
+class Lessons(TestCase):
+    def setUp(self):
+        self.a = get_user_model().objects.create_user('test-a')
+        self.b = get_user_model().objects.create_user('test-b')
+        part = dict(bars=8, sections=[0,4], pdf=None, density=1)
+        self.piece = Piece.objects.create(id='one', collection='Gigajam', title='Test',
+                                          grade=0, parts={'keys':part, 'guitar':part})
+
+    def state(self):
+        return course.plan(self.a, 'keys')
+
+    def play(self, **values):
+        task = self.state()['tasks'][0]
+        course.record(self.a,'keys',task,{**GOOD,'worst':task['start'],**values})
+
+    def test_personalization_and_recovery(self):
+        self.play(timing=20)
+        plan = self.state()
+        self.assertEqual(plan['tasks'][0]['skill'],'heldValues')
+        self.assertEqual(plan['tasks'][1]['speed'],60)
+        self.assertEqual(course.plan(self.b,'keys')['done'],0)
+        self.assertEqual(course.plan(self.a,'guitar')['done'],0)
+        self.play()
+        self.assertEqual(self.state()['tasks'][0]['piece'],'one')
+        self.play(unverified=True)
+        self.assertEqual(Progress.objects.get().tempo,50)
+        self.assertEqual(self.state()['done'],3)
+
+    def test_full_tempo_and_recall_on_separate_days(self):
+        for _ in range(15):
+            self.play()
+            if Progress.objects.get().passes:
+                break
+        state=Progress.objects.get()
+        self.assertEqual((state.tempo,state.passes),(100,1))
+        course.record(self.a,'keys',self.state()['library'][0],GOOD)
+        self.assertEqual(Progress.objects.get().passes,1)
+        with patch('trainer.course.timezone.localdate',return_value=state.due):
+            self.play()
+            self.assertEqual(Progress.objects.get().passes,2)
+        with patch('trainer.course.timezone.localdate',return_value=state.due+timedelta(days=3)):
+            self.play()
+            self.assertEqual(Progress.objects.get().passes,3)
+        with patch('trainer.course.timezone.localdate',return_value=state.due+timedelta(days=10)):
+            self.play(worst=6,pitch=36)
+            self.assertEqual(Progress.objects.get().section,1)
+            self.assertEqual(Progress.objects.get().passes,0)
+
+    def test_private_routes_and_validated_attempts(self):
+        self.assertContains(self.client.get('/'),'Training')
+        for route in ('plan', 'one/music','one/pdf'):
+            self.assertEqual(self.client.get('/training/keys/'+route+'/').status_code,302)
+        self.client.force_login(self.a)
+        url='/training/keys/attempt/'
+        payload=dict(GOOD,day=self.state()['day'],piece='one',version=0)
+        post=lambda data:self.client.post(url,data,content_type='application/json')
+        self.assertEqual(post({**payload,'pitch':101}).status_code,400)
+        self.assertEqual(post({**payload,'worst':4}).status_code,400)
+        self.assertEqual(post(payload).status_code,200)
+        self.assertEqual(post(payload).status_code,409)
+        self.assertEqual(Attempt.objects.count(),1)
+        self.client.force_login(self.b)
+        self.assertEqual(self.client.get('/training/keys/plan/').json()['history'],[])
+        self.assertEqual(self.client.get('/training/keys/one/pdf/').status_code,404)
+
+    def test_csrf_and_closed_registration(self):
+        client=Client(enforce_csrf_checks=True)
+        client.force_login(self.a)
+        self.assertEqual(client.post('/training/keys/attempt/',{}).status_code,403)
+        with override_settings(LOCAL_SETUP=True):
+            self.assertNotContains(self.client.get('/training/'),'id_password1')
+
+
+class Import(TestCase):
+    def test_rescan_keeps_state_and_tempo_map(self):
+        with TemporaryDirectory() as tmp, override_settings(EXTRA=Path(tmp),LIBRARY=Path(tmp)/'absent'):
+            file=Path(tmp)/'Test.mid'
+            midi=mido.MidiFile()
+            track=midi.add_track()
+            track.append(mido.Message('note_on',note=60))
+            track.append(mido.MetaMessage('set_tempo',tempo=1000000,time=480))
+            track.append(mido.Message('note_off',note=60,time=480))
+            midi.save(file)
+            file.with_suffix('.json').write_text('{"grade":2,"channels":{"keys":1}}')
+            call_command('scan_music')
+            call_command('scan_music')
+            piece=Piece.objects.get()
+            self.assertEqual(piece.grade,2)
+            self.assertNotIn('guitar',piece.parts)
+            music=library.read(file, piece.parts['keys']['channels'])
+            self.assertEqual(music['bars'],[0,3.5])
+            self.assertEqual(music['parts']['keys'][0][3],1.5)
+            file.unlink()
+            call_command('scan_music')
+            self.assertFalse(Piece.objects.get().active)

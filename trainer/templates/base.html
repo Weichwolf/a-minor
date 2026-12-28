@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Training · a-minor</title>
+  <link rel="stylesheet" href="css/training.css">
+</head>
+<body>
+<header><nav>
+  <a class="brand" href="/training/"><svg width="29" height="29" viewBox="0 0 29 29" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M2 13v4m6-10v15M14 3v23M20 9v11m6-8v6"/></svg>a-minor</a>
+  <a class="active" href="/training/">Training</a>
+  <a href="/#/practice">Generator ↗</a>
+  {% if user.is_authenticated %}<form class="account" action="/training/logout/" method="post">{% csrf_token %}<span>{{ user.username }}</span><button>Abmelden</button></form>{% endif %}
+</nav></header>
+<main>{% block content %}{% endblock %}</main>
+</body></html>
