@@ -62,6 +62,19 @@ module.exports=async(browser,base)=>{
   await page.goto(base+'/#/practice/keys/0/gothic/91');await ready();assert.equal(await page.inputValue('#practice-style'),'gothic');assert.equal(await page.evaluate(()=>JSON.stringify(AM.repertoire.current.piece.sections)===legacyNotes),true);
   await page.click('#practice-new');await page.waitForFunction(()=>AM.repertoire.current?.piece.style==='rock');await ready();await page.evaluate(()=>AM.bookmarks.remove('practice-0-gothic-91:keys'));
   assert.equal(pdfRequests.length,0,'PDF assets stay unloaded until a PDF is requested');
+  await go('keys',5,2);
+  const brackets=await page.evaluate(()=>{
+   const svg=[...document.querySelectorAll('svg.score')].find(el=>el.querySelectorAll('.tuplet-number').length===6);
+   const staff=[...svg.querySelectorAll('.staff')].map(el=>el.getBoundingClientRect());
+   const labels=[...svg.querySelectorAll('.tuplet-number')].map(el=>el.getBoundingClientRect());
+   return [labels.filter(b=>b.bottom<staff[0].top).length,labels.filter(b=>b.top>staff.at(-1).bottom).length];
+  });
+  assert.deepEqual(brackets,[3,3],'both hands have separate triplet labels outside the grand staff');
+  const downloadTriplets=page.waitForEvent('download');
+  await page.click('#rep-pdf');
+  const triplets=await downloadTriplets;
+  await triplets.saveAs('test-results/practice-triplets.pdf');
+  assert.equal((fs.readFileSync(await triplets.path(),'latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);
   for(const [grade,seed] of [[1,11],[3,11],[5,6],[5,11]]){
    await go('keys',grade,seed,'blues');await page.click('.sheet summary');assert((await page.locator('.practice-description').innerText()).includes('12-Takt-Blues'));
    const pending=page.waitForEvent('download');await page.click('#rep-pdf');const file=await pending,pdf=fs.readFileSync(await file.path());assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);await file.saveAs(`test-results/practice-blues-grade${grade}-seed${seed}.pdf`);

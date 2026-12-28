@@ -70,7 +70,9 @@ AM.notation = (() => {
     const percussion=sc.instrument==='drums';
     const gap = STAFF_SPACE, bottom = top + gap * 4, mid = top + gap * 2, C = CLEF[st.clef], ks = percussion?[]:M.keyAcc(key), barLen = barLenFor(sc);
     const REF = stepOf(...C.ref) - tr, yOf = s => bottom - (s - REF) * gap / 2;
-    let extent = bottom;
+    let extent = bottom, upper = top;
+    // Put each voice's brackets on the outside of the system.
+    const below = st.direction === 'down' || (st.clef === 'bass' && sc.instrument === 'keys');
     let o = percussion?`<g class="clef percussion-clef"><rect x="18" y="${top+10}" width="5" height="20"/><rect x="28" y="${top+10}" width="5" height="20"/></g>`:glyph(st.clef === 'treble' && sc.instrument === 'guitar' ? 'gClef8vb' : C.glyph, 12, top + C.line * gap, 'clef');
     if(sc.instrument==='bass')o+=`<text x="24" y="${top+55}" class="clef-octave">8</text>`;
     let kx = 44; ks.forEach(([l, a]) => { o += glyph(ACC[a], kx, top + (a > 0 ? C.ks[l] : C.ksb[l]) * gap / 2, 'acc'); kx += AM.glyphs[ACC[a]].w + 2; });
@@ -84,7 +86,11 @@ AM.notation = (() => {
     const arc = (x1,y1,x2,y2,cls = 'tie') => `<path d="M${x1} ${y1} Q${(x1 + x2) / 2} ${Math.min(y1,y2) + side * 12} ${x2} ${y2}" class="${cls}"/>`;
     function endTuplet(n,x){
       if(!n.tupletEnd||!tuplet)return;
-      o += `<path d="M${tuplet.x - 7} ${tuplet.y + 5} v-5 H${x + 7} v5" class="tuplet"/><text x="${(tuplet.x + x) / 2}" y="${tuplet.y - 3}" class="tuplet-number">3</text>`;
+      const {x:start,y}=tuplet, hook=below?-5:5;
+      const labelY=below?y+14:y-4;
+      if(below)extent=Math.max(extent,labelY+4);
+      else upper=Math.min(upper,labelY-12);
+      o += `<path d="M${start-9} ${y+hook} v${-hook} H${x+9} v${hook}" class="tuplet"/><text x="${(start+x)/2}" y="${labelY}" class="tuplet-number">3</text>`;
       tuplet=null;
     }
     st.notes.forEach((n,noteIndex) => {
@@ -98,7 +104,7 @@ AM.notation = (() => {
         }
         pos += length; return;
       }
-      if (n.tuplet) tuplet = {x,y:top - 36};
+      if (n.tuplet) tuplet = {x,y:below?bottom+36:top-36};
       if (n.r) { ties = []; const rm = mid + (st.restOffset || 0), ry = rm - (d >= 4 ? gap : 0); extent = Math.max(extent,rm + 18); if (d >= 2 && (ry > bottom || ry < top)) o += `<line x1="${x - 8}" y1="${ry}" x2="${x + 8}" y2="${ry}" class="ledger"/>`; o += rest(x, d, rm, gap); if (n.d?.endsWith('.')) o += `<circle cx="${x + 12}" cy="${rm - 4}" r="1.8" class="dotd"/>`; endTuplet(n,x); pos += length; return; }
       const ps = rhythmSlash ? [{...M.parse('B4'),index:0,st:REF + 4,y:mid}] : pitches(n).map((p,index) => { const q = M.parse(p),step=percussion?REF+(drumSteps[q.midi]??5):stepOf(q.letter,q.octave);return {...q,index,st:step,y:yOf(step)}; }).sort((a, b) => a.st - b.st);
       const lo = ps[0], hi = ps[ps.length - 1], up = st.direction ? st.direction === 'up' : (lo.y + hi.y) / 2 > mid;
@@ -120,7 +126,7 @@ AM.notation = (() => {
       if (d < 4) {
         const sx = up ? x + 5 : x - 5, sy = up ? hi.y - STEM : lo.y + STEM, from = up ? lo.y : hi.y;
         const flags = d < 1 ? (d < .5 ? 2 : 1) : 0;
-        stems.push({sx,sy,from,up,flags,x,lo:lo.y,hi:hi.y,t:pos,end:pos + length,group:beamGroup(pos,meter)});
+        stems.push({sx,sy,from,up,flags,x,lo:lo.y,hi:hi.y,t:pos,end:pos + length,group:tuplet || beamGroup(pos,meter)});
       }
       for (const tie of ties) {
         const target = ps.find(p => p.midi === tie.midi);
@@ -128,7 +134,12 @@ AM.notation = (() => {
       }
       if (pos === 0 && st.incoming) for (const p of ps) if (st.incoming.includes(p.midi)) o += arc(x0 - 24,p.y + side * 10,x - 6,p.y + side * 7);
       ties = n.tie ? ps.map(p => ({x,y:p.y,midi:p.midi})) : [];
-      if (tuplet) tuplet.y = Math.min(tuplet.y,hi.y - 42);
+      if (tuplet) {
+        // A beam can change the final stem direction. Reserve room for
+        // the full stem and any accent on the outside of this voice.
+        const offset=STEM+(n.accent?26:10);
+        tuplet.y=below?Math.max(tuplet.y,lo.y+offset):Math.min(tuplet.y,hi.y-offset);
+      }
       endTuplet(n,x);
       if (n.slur) slur = {x,y:hi.y - 12};
       if (n.slurEnd && slur) { o += `<path d="M${slur.x} ${slur.y} Q${(slur.x + x) / 2} ${Math.min(slur.y,hi.y - 12) - 14} ${x} ${hi.y - 12}" class="slur"/>`; slur = null; }
@@ -165,7 +176,7 @@ AM.notation = (() => {
       i = j;
     }
     if (st.outgoing) for (const tie of ties) o += arc(tie.x + 6,tie.y + side * 7,x0 + L.end - 6,tie.y + side * 10);
-    return {svg:o, bottom, extent};
+    return {svg:o, bottom, extent, upper};
   }
 
   const barLenFor = sc => M.meter(sc.time).len * PPQ;
@@ -225,7 +236,7 @@ AM.notation = (() => {
     const refs = references(sc);
     const barLen = AM.music.meter(sc.time).len * PPQ, bars = measures(sc), poly = ['guitar','drums'].includes(sc.instrument) && !!sc.bass;
     const grandStaff = sc.instrument === 'keys' && !!sc.bass;
-    const tr = ['guitar','bass'].includes(sc.instrument) ? 7 : 0, x0 = 88 + (sc.instrument==='drums'?0:M.keyAcc(sc.key || 'C').length * 9);
+    const tr = ['guitar','bass'].includes(sc.instrument) ? 7 : 0, x0 = 88 + (sc.repeat?20:0) + (sc.instrument==='drums'?0:M.keyAcc(sc.key || 'C').reduce((sum,[,a])=>sum+AM.glyphs[ACC[a]].w+2,0));
     const left = 16, width = sc.singleLine ? Infinity : el.clientWidth || Infinity, count = bars[0].length;
     const minEnd = (sc.justifyWidth ?? 0) - x0 - left - 16;
     const makeStaves = (from,to) => {
@@ -241,12 +252,13 @@ AM.notation = (() => {
     while (from < count) {
       let to = from + 1;
       while (to < count && x0 + layout(makeStaves(from,to + 1),barLen).end + 16 + left <= width) to++;
-      const staves = makeStaves(from,to), L = layout(staves,barLen,minEnd), y0 = 104, chordY = y0 - 68;
-      let top = y0, out = '', lines = '', lastBottom = 0, contentBottom = 0;
+      const staves = makeStaves(from,to), L = layout(staves,barLen,minEnd), y0 = 104;
+      let top = y0, chordY = y0 - 68, out = '', lines = '', lastBottom = 0, contentBottom = 0;
       staves.forEach((st,i) => {
         if (st.overlay) top = y0;
         const r = staff(sc,st,L,top,i === 0 ? aids : poly ? {} : {...aids,strings:false},tr,sc.key || 'C',x0);
         if (!st.overlay) for (let k = 0; k < 5; k++) lines += `<line x1="8" y1="${top + k * STAFF_SPACE}" x2="${x0 + L.end + 8}" y2="${top + k * STAFF_SPACE}" class="staff"/>`;
+        chordY = Math.min(chordY,r.upper-6);
         out += r.svg; contentBottom = Math.max(contentBottom,r.extent); lastBottom = Math.max(lastBottom,r.bottom);
         // Two staff spaces put middle C at the same height in either clef.
         top = r.bottom + (grandStaff ? 2 * STAFF_SPACE : 106);
@@ -276,8 +288,8 @@ AM.notation = (() => {
         const x = x0 + L.x.get((b - from) * barLen), end = x0 + L.x.get((b + 1 - from) * barLen) - 14, number = b + (sc.measureStart || 1);
         referenceLines[b - from].forEach((line,i) => { out += `<text x="${x}" y="${contentBottom + 16 + i * 14}" class="harmonic-reference">${esc(line)}</text>`; });
         if (sc.chords?.[b]) out += `<text x="${x}" y="${chordY}" class="chord">${esc(sc.chords[b])}</text>`;
-        if (sc.sections?.[b]) out += `<text x="${x + 24}" y="14" class="section">${esc(sc.sections[b])}</text>`;
-        if(sc.programLabels?.[b])out+=`<text x="${x+18}" y="14" class="program-label">${esc(sc.programLabels[b])}</text>`;
+        if (sc.sections?.[b]) out += `<text x="${x + 24}" y="${chordY-22}" class="section">${esc(sc.sections[b])}</text>`;
+        if(sc.programLabels?.[b])out+=`<text x="${x+18}" y="${chordY-22}" class="program-label">${esc(sc.programLabels[b])}</text>`;
         const sign=sc.signs?.[b];if(sign==='segno'||sign==='coda')out+=glyph(sign,x,y0-42,'navigation',.6);
         if(sc.instructions?.[b])out+=`<text x="${x}" y="${footerY}" class="navigation">${esc(sc.instructions[b])}</text>`;
         if (sc.pedals?.[b]) {
@@ -295,8 +307,8 @@ AM.notation = (() => {
         if (j?.fine === number) out += `<text x="${x}" y="${footerY}" class="navigation">Fine</text>`;
         if (j?.from === number) out += `<text x="${x}" y="${footerY}" class="navigation">${j.to === 1 ? 'D.C.' : 'D.S.'} al ${j.coda ? 'Coda' : 'Fine'}</text>`;
       }
-      const rowWidth = xe + 16 + left;
-      html += `<svg viewBox="-${left} 0 ${rowWidth} ${contentBottom + referenceHeight + 66}" width="${rowWidth}" class="score" data-from="${from + 1}" data-to="${to}">${lines}${out}</svg>`;
+      const rowWidth = xe + 16 + left, extraTop=Math.max(0,36-chordY);
+      html += `<svg viewBox="-${left} ${-extraTop} ${rowWidth} ${contentBottom + referenceHeight + 66 + extraTop}" width="${rowWidth}" class="score" data-from="${from + 1}" data-to="${to}">${lines}${out}</svg>`;
       from = to;
     }
     el.innerHTML = html;

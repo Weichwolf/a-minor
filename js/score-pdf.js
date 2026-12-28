@@ -36,9 +36,11 @@ AM.scorePDF = (() => {
       return {svg:notation(svg),aspect:width/height};
     }));
     if (!sections.length || sections.some(rows=>!rows.length)) throw Error('Empty score');
-    const rowCount=sections.reduce((n,rows)=>n+rows.length,0),rowHeight=Math.min(190,Math.floor(594/rowCount)-6);
-    if(rowHeight<45)throw Error('Score too long for one page');
-    const width=Math.min(527,...sections.flat().map(row=>rowHeight*row.aspect));
+    // Scale the systems together using their actual heights. One tall
+    // row with tuplets on both staves should not shrink every other row.
+    const rows=sections.flat(),available=594-rows.length*6;
+    if(available<45*rows.length)throw Error('Score too long for one page');
+    const width=Math.min(527,available/rows.reduce((sum,row)=>sum+1/row.aspect,0));
     const url = location.href;
     const pdf = await engine();
     const blob = await pdf.createPdf({
