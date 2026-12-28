@@ -147,7 +147,41 @@ AM.practiceComposer = (() => {
       return letter+(acc<0?'b'.repeat(-acc):'#'.repeat(acc))+((m-natural-acc)/12-1);
     };
     const atHarmony=(h,t)=>h.changes?.findLast(c=>c.t<=t+1e-9)?.h??h;
-    const voiced=(pattern,h,play)=>{let at=0;return pattern.map((n,i)=>{const now=at;at+=N.dur(n.d);return n.r?n:{...n,...play(atHarmony(h,now),i,n,now)};});};
+    // Rearticulate held notes at a harmonic turn. Keep tuplets as whole groups.
+    const quarter=N.ticks('q'),scalePcs=M.scalePcs(root,scale);
+    const values=R.values({shortest:'s',dotted:grade>=4}).sort((a,b)=>N.ticks(b)-N.ticks(a));
+    const anchor=(h,n,at)=>at===0||N.dur(n.d)>1||h.changes?.some(c=>Math.abs(c.t-at)<1e-9);
+    function followChanges(pattern,h){
+      if(!h.changes)return pattern;
+      // A split can leave a value such as seven sixteenths. Release
+      // the note into a small rest instead of adding an extra attack.
+      function fragment(n,len){
+        const d=values.find(value=>N.ticks(value)<=len);
+        const rest=len-N.ticks(d);
+        const result=[{...n,d}];
+        if(rest)result.push({r:1,d:values.find(value=>N.ticks(value)===rest)});
+        return result;
+      }
+      let tick=0;
+      return pattern.flatMap(n=>{
+        const start=tick;
+        tick+=N.ticks(n.d);
+        if(n.r||n.d.endsWith('t'))return [n];
+        const turn=h.changes.find(c=>start<c.t*quarter&&c.t*quarter<tick);
+        if(!turn)return [n];
+        const first=fragment(n,turn.t*quarter-start);
+        delete first[0].tie;
+        return [...first,...fragment(n,tick-turn.t*quarter)];
+      });
+    }
+    const voiced=(pattern,h,play)=>{
+      let at=0;
+      return followChanges(pattern,h).map((n,i)=>{
+        const now=at;
+        at+=N.dur(n.d);
+        return n.r?n:{...n,...play(atHarmony(h,now),i,n,now)};
+      });
+    };
     let previousKeys={},previousPower=null,previousBass=null;
     const melodicHistory=new Map();
     function remember(name,bar){
@@ -264,15 +298,15 @@ AM.practiceComposer = (() => {
       return ds;
     }
     function line(h,name,bar,role,register){
-      const pattern=partPattern(role,name,bar),notes=[],theme=themeFor(name,bar),historyKey=role+':'+name+':'+(register<60?'low':'high'),phraseShape=T.phrase(grade,bar,sizes[name]);let lastLeap=0,previous=melodicHistory.get(historyKey)??register,at=0;
+      const pattern=followChanges(partPattern(role,name,bar),h),notes=[],theme=themeFor(name,bar),historyKey=role+':'+name+':'+(register<60?'low':'high'),phraseShape=T.phrase(grade,bar,sizes[name]);let lastLeap=0,previous=melodicHistory.get(historyKey)??register,at=0;
       const tonicAnchor=role==='guitar'||grade===0?register:lowest(M.rootPc(root),register-5);
-      const candidates=[];for(let m=register-(role==='guitar'||grade===0?0:7);m<=register+(grade===0?7:12);m++)if(m>=36&&m<=84&&(M.scalePcs(root,scale).includes(M.pc(m))||h.pcs.includes(M.pc(m))))candidates.push(m);
+      const candidates=[];for(let m=register-(role==='guitar'||grade===0?0:7);m<=register+(grade===0?7:12);m++)if(m>=36&&m<=84&&(scalePcs.includes(M.pc(m))||h.pcs.includes(M.pc(m))||h.changes?.some(c=>c.h.pcs.includes(M.pc(m)))))candidates.push(m);
       for(let i=0;i<pattern.length;i++){
         const n=pattern[i];if(n.r){notes.push(n);at+=N.dur(n.d);continue;}
-        const current=atHarmony(h,at),arrival=i===pattern.length-1&&(bar===sizes[name]-1||sizes[name]===8&&bar===3),chord=at===0||Math.abs(at-2)<1e-9||arrival,sequence=style==='baroque'&&sourceName(name)==='B'?(accent?Math.floor(bar/2)%2:bar%3):0;
+        const current=atHarmony(h,at),arrival=i===pattern.length-1&&(bar===sizes[name]-1||sizes[name]===8&&bar===3),chord=anchor(h,n,at)||Math.abs(at-2)<1e-9||arrival,sequence=style==='baroque'&&sourceName(name)==='B'?(accent?Math.floor(bar/2)%2:bar%3):0;
         const development=phraseShape.lift;
         const degree=theme[(i+bar%2*2+(name.endsWith('′')?1:0))%theme.length]+sequence+development,desired=arrival&&current.degree===0?tonicAnchor:tonicAnchor+melodyIv[Math.min(melodyIv.length-1,degree)];
-        const pool=chord?candidates.filter(m=>current.pcs.includes(M.pc(m))):candidates;
+        const pool=candidates.filter(m=>current.pcs.includes(M.pc(m))||!chord&&scalePcs.includes(M.pc(m)));
         const sorted=(pool.length?pool:candidates).sort((a,b)=>Math.abs(a-desired)+Math.abs(a-previous)*.45-Math.abs(b-desired)-Math.abs(b-previous)*.45);
         const recovery=sorted.filter(m=>Math.abs(m-previous)<=4&&(m-previous)*lastLeap<0);
         const midi=Math.abs(lastLeap)>5&&!arrival&&recovery.length?recovery[0]:sorted[0];lastLeap=midi-previous;notes.push({...n,p:spellChord(midi,current),...(grade>=2&&i===0?{accent:1}:{})});previous=midi;at+=N.dur(n.d);
@@ -302,11 +336,11 @@ AM.practiceComposer = (() => {
     function figure(h,name,bar,role,register,texture,pattern=partPattern(role,name,bar)){
       if(texture==='melody')return line(h,name,bar,role,register);
       const theme=themeFor(name,bar);let attacks=0;
-      const notes=voiced(pattern,h,(current,i)=>{
+      const notes=voiced(pattern,h,(current,i,n,at)=>{
         const base=lowest(current.rootPc,register);
-        if(role==='guitar'&&roleFocus.guitar==='fifthSixthLine'&&texture==='riff')return{p:spellChord(base+[0,7,0,9][i%4],current)};
-        const tones=texture==='arpeggio'?current.pcs.map(pc=>lowest(pc,base)).sort((a,b)=>a-b):
-          [base,...Array.from({length:7},(_,j)=>base+j+1).filter(m=>M.scalePcs(root,scale).includes(M.pc(m)))];
+        if(role==='guitar'&&roleFocus.guitar==='fifthSixthLine'&&texture==='riff')return{p:spellChord(base+[0,M.pc(current.pcs[2]-current.rootPc),0,anchor(h,n,at)?0:9][i%4],current)};
+        const tones=texture==='arpeggio'||anchor(h,n,at)?current.pcs.map(pc=>lowest(pc,base)).sort((a,b)=>a-b):
+          [base,...Array.from({length:7},(_,j)=>base+j+1).filter(m=>scalePcs.includes(M.pc(m)))];
         const establish=role==='guitar'&&texture==='arpeggio'&&/Arpeggio/.test(roleFocus.guitar)&&sourceName(name)===focusSections.guitar&&bar%4===0&&attacks<4;
         const index=establish?(tones.length===4?[0,2,1,3]:[0,2,1,2])[attacks]:theme[(i+bar%2*2+(name.endsWith('′')?1:0))%theme.length]+(accent&&style==='baroque'?Math.floor(bar/2):0);
         attacks++;
@@ -354,7 +388,7 @@ AM.practiceComposer = (() => {
         const ps=keyVoicing(h,49),independent=grade>=4&&/independentHands|swingComping/.test(focus)&&sourceName(name)===focusSections.keys,pattern=grade===1||grade===3?(h.changes?R.pulse('h',2,ps):R.held(ps,time)):independent?R.generate({...profile.rhythms.keys,shortest:swing?'e':profile.rhythms.keys.shortest,triplets:false},{rng,length:meter.len,restChance:.2,required:swing?'e':'s'}):partPattern('keys',name,bar);bass=voiced(pattern,h,current=>({p:keyVoicing(current,49)}));
       }else{
         const bm=lowest(h.rootPc,36),pattern=grade===1?(h.changes?R.pulse('h',2,spell(bm)):R.held(spell(bm),time)):partPattern('keys',name,bar);
-        bass=voiced(pattern,h,(current,i)=>({p:spellChord(lowest(current.rootPc,36)+(grade>=2&&i%2?7:0),current)}));
+        bass=voiced(pattern,h,(current,i)=>({p:spellChord(lowest(current.rootPc,36)+(grade>=2&&i%2?M.pc(current.pcs[2]-current.rootPc):0),current)}));
       }
       if(focus==='handDialogue'&&sourceName(name)===focusSections.keys){
         const leftTurn=bar%2===1;
@@ -367,15 +401,17 @@ AM.practiceComposer = (() => {
         }
       }
       if(focus==='chromaticColour'&&sourceName(name)===focusSections.keys&&notes.some(n=>!n.r)){
-        const i=notes.findLastIndex(n=>!n.r),target=notes[i],ps=[].concat(target.p),top=M.midi(ps.at(-1)),scalePcs=M.scalePcs(root,scale);
+        const i=notes.findLastIndex(n=>!n.r),target=notes[i],ps=[].concat(target.p),top=M.midi(ps.at(-1));
         const neighbour=[top-1,top+1].find(m=>m>=36&&m<=84&&!scalePcs.includes(M.pc(m))&&!ps.slice(0,-1).some(p=>M.midi(p)===m));
         if(neighbour!==undefined){
           const p=Array.isArray(target.p)?ps.map((p,j)=>j===ps.length-1?spell(neighbour):p):spell(neighbour);
-          const split={w:'h',h:'q',q:'e'}[target.d];
-          // Resolve the chromatic approach locally instead of leaving a
-          // randomly lowered phrase ending without a destination.
-          if(split)notes.splice(i,1,{...target,p,d:split},{...target,d:split});
-          else{const before=notes.findLastIndex((n,j)=>j<i&&!n.r);if(before>=0)notes[before]={...notes[before],p};}
+          const lead={w:['h','q'],h:['q'],q:[]}[target.d];
+          // Keep the neighbour short and resolve it within this beat.
+          if(lead)notes.splice(i,1,...lead.map(d=>({...target,d})),{p,d:'e'},{p:target.p,d:'e'});
+          else if(i>0&&!notes[i-1].r){
+            const previous=notes[i-1],prefix={w:['h','q','e'],h:['q','e'],q:['e'],e:[]}[previous.d];
+            if(prefix)notes.splice(i-1,1,...prefix.map(d=>({...previous,d})),{p,d:'e'});
+          }
         }
       }
       if(grade>=3&&['gothic','baroque'].includes(style)&&melody){
@@ -387,14 +423,24 @@ AM.practiceComposer = (() => {
         });
       }
       if(name==='S'&&featured==='bass'||name==='S'&&featured==='drums'){notes=R.held(keyVoicing(h,70),time);bass=R.held('C3',time,true);}
-      if(grade>=2&&sectionPlans[name].lead==='guitar'&&sourceName(name)!==focusSections.keys&&style!=='baroque')bass=R.held(spell(lowest(h.rootPc,36)),time);
+      if(grade>=2&&sectionPlans[name].lead==='guitar'&&sourceName(name)!==focusSections.keys&&style!=='baroque')bass=voiced(R.held(spell(lowest(h.rootPc,36)),time),h,current=>({p:spellChord(lowest(current.rootPc,36),current)}));
+      // Grade 3 support stays in half notes. Leave the late turn to
+      // the other voices if it falls on the last beat.
+      if(grade===3&&melody&&h.changes?.[0].t===3&&!['gothic','baroque'].includes(style))
+        bass=[{p:keyVoicing(h,49),d:'h'},{r:1,d:'h'}];
       let inner;
       if(grade===5&&focus==='independentHands'&&texture==='melody'&&sourceName(name)===focusSections.keys&&name!=='O'&&notes.every(n=>n.r||!Array.isArray(n.p))){
-        const middle=keyVoicing(h,67,3).slice(0,2);
-        const permitted=new Set([...M.scalePcs(root,scale),...h.pcs,...(h.changes||[]).flatMap(c=>c.h.pcs)]),available=[];
-        for(let m=M.midi(middle.at(-1))+1;m<=M.midi(middle[0])+12;m++)if(permitted.has(M.pc(m)))available.push(m);
-        notes=notes.map(n=>n.r?n:{...n,p:spell(available.reduce((best,m)=>Math.abs(m-M.midi(n.p))<Math.abs(best-M.midi(n.p))?m:best,available[0]))});
-        inner=rng()<.5?R.held(middle,time):R.generate({shortest:'q',dotted:true},{rng,length:meter.len,restChance:.12}).map(n=>n.r?n:{...n,p:clone(middle)});
+        const middle=current=>keyVoicing(current,67,3).slice(0,2);
+        notes=voiced(notes,h,(current,i,n,at)=>{
+          const pair=middle(current),available=[];
+          for(let m=M.midi(pair[1])+1;m<=M.midi(pair[0])+12;m++){
+            if(current.pcs.includes(M.pc(m))||!anchor(h,n,at)&&scalePcs.includes(M.pc(m)))available.push(m);
+          }
+          const target=M.midi(n.p);
+          return {p:spellChord(available.reduce((best,m)=>Math.abs(m-target)<Math.abs(best-target)?m:best),current)};
+        });
+        const pattern=rng()<.5?R.held(middle(h),time):R.generate({shortest:'q',dotted:true},{rng,length:meter.len,restChance:.12});
+        inner=voiced(pattern,h,current=>({p:middle(current)}));
       }
       return{notes,bass,...(inner?{inner}:{})};
     }
@@ -407,7 +453,7 @@ AM.practiceComposer = (() => {
         let bm=lowest(current.rootPc,28);
         if(accent&&style==='lounge'&&support&&focus!=='registerChanges'&&previousBass!==null){const roots=[bm,bm+12].filter(m=>m<=47&&M.position(m,{tuning:M.BASS_TUNING,maxFret:profile.maxFret}));bm=roots.sort((a,b)=>Math.abs(a-previousBass)-Math.abs(b-previousBass))[0]??bm;}
         const third=M.pc(current.pcs[1]-current.rootPc),fifth=M.pc(current.pcs[2]-current.rootPc);
-        const scaleSteps=Array.from({length:13},(_,d)=>d).filter(d=>M.scalePcs(root,scale).includes(M.pc(bm+d)));
+        const scaleSteps=Array.from({length:13},(_,d)=>d).filter(d=>scalePcs.includes(M.pc(bm+d)));
         let interval=support?0:focus==='octaveBass'&&i%2?12:focus==='fifthBass'?[0,fifth,0,fifth][i%4]:focus==='arpeggioBass'?[0,third,fifth,12,fifth,third,fifth,0][i%8]:focus==='walkingBass'?[0,third,fifth,0][i%4]:/scaleBass|movingBass/.test(focus)?scaleSteps[[0,1,2,3,4,3,2,1][i%8]%scaleSteps.length]:0;
         if(!focused&&grade>=2&&cell==='walk'&&!/root|eighthBass/.test(focus))interval=[0,third,fifth,third][i%4];
         if(!support&&/scaleBass|movingBass/.test(focus)&&(at===0||at===2))interval=at===0?0:fifth;
@@ -418,12 +464,13 @@ AM.practiceComposer = (() => {
         }
         // A passing/approach tone has a destination. Root-reading patterns do
         // not acquire unrelated pitches from per-note random choices.
-        if(!support&&/passingBass|walkingBass|chromaticBass/.test(focus)&&i===pattern.length-1&&nextHarmony){
+        if(!support&&/passingBass|walkingBass|chromaticBass/.test(focus)&&at>0&&N.dur(n.d)<=1&&Math.abs(at+N.dur(n.d)-meter.len)<1e-9&&nextHarmony){
           const target=lowest(nextHarmony.rootPc,28);
-          const approaches=(focus==='chromaticBass'?[-1,1]:[-1,1,-2,2]).map(d=>target+d).filter(m=>m>=28&&m<=55&&(focus==='chromaticBass'||M.scalePcs(root,scale).includes(M.pc(m)))&&M.position(m,{tuning:M.BASS_TUNING,maxFret:profile.maxFret}));
+          const approaches=(focus==='chromaticBass'?[-1,1]:[-1,1,-2,2]).map(d=>target+d).filter(m=>m>=28&&m<=55&&(focus==='chromaticBass'||scalePcs.includes(M.pc(m)))&&M.position(m,{tuning:M.BASS_TUNING,maxFret:profile.maxFret}));
           if(approaches.length)interval=approaches.sort((a,b)=>Math.abs(a-bm)-Math.abs(b-bm))[0]-bm;
         }
-        if(name==='S'&&featured==='bass')interval=[0,7,12,10,7,M.pc(current.pcs[1]-current.rootPc),2,0][i%8];
+        if(name==='S'&&featured==='bass')interval=[0,fifth,12,10,fifth,third,2,0][i%8];
+        if(N.dur(n.d)>1&&!current.pcs.includes(M.pc(bm+interval)))interval=0;
         if(focus==='registerChanges'&&name==='B')interval+=12;
         let midi=bm+interval;while(midi>61)midi-=12;const pos=M.position(midi,{tuning:M.BASS_TUNING,maxFret:profile.maxFret});if(!pos){midi-=12;}
         if(last!==null&&Math.abs(last-midi)>12){
@@ -510,7 +557,7 @@ AM.practiceComposer = (() => {
       for(let i=0;i<size;i++){
         if(i>=size-2&&(size===8||name===order.at(-1))||size===8&&i===3)continue;
         const turn=turns.find(([bar])=>bar===i%4);
-        if(turn){const [,t,degree]=turn,h=harmony(degree);if(h.chord!==hs[i].chord)hs[i].changes=[{t,h}];}
+        if(turn&&!(study&&name===Studies.section&&i===Studies.bar)){const [,t,degree]=turn,h=harmony(degree);if(h.chord!==hs[i].chord)hs[i].changes=[{t,h}];}
       }
       sectionsByName[name]=hs.map((h,bar)=>{
       if(name.endsWith('′')&&bar<size-2)return remember(name,clone(sectionsByName[sourceName(name)][bar]));
@@ -610,7 +657,7 @@ AM.practiceComposer = (() => {
     }
     if(navigation){const ns=sectionsByName;if(blues){ns.B.at(-1).instruction='To Coda';ns[unit[2]].at(-1).instruction='D.C. al Coda';}else if(navigation==='Fine'){ns.A[0].sign='segno';ns.B.at(-1).instruction='D.S. al Fine / Fine';}else if(navigation==='DC'){ns.A.at(-1).instruction='To Coda';ns.B.at(-1).instruction='D.C. al Coda';}else{ns.B[0].sign='segno';ns.B.at(-1).instruction='To Coda';ns.C.at(-1).instruction='D.S. al Coda';}if(ns.O)ns.O[0].sign='coda';}
     let number=0,startBeat=0;const sections=order.map(name=>{const bars=clone(sectionsByName[name]).map(b=>({...b,number:++number})),section={name,character:clone(sectionPlans[name]),...(name.endsWith('′')?{variationOf:sourceName(name)}:{}),startBar:number-bars.length+1,startBeat,time,groups:meter.groups,bars};startBeat+=bars.length*meter.len;return section;});
-    const piece={id:`practice-${grade}-${style}-${seed}`,generatorVersion:7,recipe:recipe.id,grade,seed,style,requestedStyle:style,focus:roleFocus.guitar,roleFocus,contrasting:true,theme:contour,motifFamily:motifPlan.family,musicalAccent:accent,rhythmicFigure,root,scale,harmonyScale,key,time,tempo,quarterTempo,swing,maxFret:profile.maxFret,form:sections.map(s=>s.name).join(''),bars:number,uniqueBars:names.reduce((n,name)=>n+sizes[name],0),featured,navigation,repeat:navigation?{from:1,to:unit.reduce((n,name)=>n+sizes[name],0),times:repeatCount}:null,
+    const piece={id:`practice-${grade}-${style}-${seed}`,generatorVersion:8,recipe:recipe.id,grade,seed,style,requestedStyle:style,focus:roleFocus.guitar,roleFocus,contrasting:true,theme:contour,motifFamily:motifPlan.family,musicalAccent:accent,rhythmicFigure,root,scale,harmonyScale,key,time,tempo,quarterTempo,swing,maxFret:profile.maxFret,form:sections.map(s=>s.name).join(''),bars:number,uniqueBars:names.reduce((n,name)=>n+sizes[name],0),featured,navigation,repeat:navigation?{from:1,to:unit.reduce((n,name)=>n+sizes[name],0),times:repeatCount}:null,
       ...(blues?{chorusBars:12,choruses:number/12}:{}),
       programs:{guitar:27,keys:0,bass:33,drums:0},sections};
     const fitted=AM.practicePhrasing.fitTempo(piece,tempoRange);

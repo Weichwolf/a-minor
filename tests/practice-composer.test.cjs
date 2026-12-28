@@ -254,3 +254,30 @@ test('bass arpeggios include the actual chord fifth and return from their peak b
  const notes=p.sections.flatMap(s=>s.bars.flatMap(b=>b.bass)).filter(n=>!n.r);
  assert(Math.max(...notes.slice(1).map((n,i)=>Math.abs(M.midi(n.p)-M.midi(notes[i].p))))<=12,'the former 22-semitone jump is avoided');
 });
+
+test('accompaniment follows altered fifths and chord changes within a measure',()=>{
+ let altered=0,changes=0,inner=0;
+ for(const {piece:p} of pool)for(const s of p.sections)for(const b of s.bars){
+  for(const [voice,notes] of Object.entries({left:b.keys.bass,middle:b.keys.inner,right:b.keys.notes,guitar:b.guitar.notes,bass:b.bass})){
+   let at=0;
+   for(const n of notes||[]){
+    const start=at;at+=N.dur(n.d);
+    if(n.r)continue;
+    const h=b.harmony.changes?.findLast(c=>c.t<=start+1e-8)?.h??b.harmony;
+    const pcs=[].concat(n.p).map(pitch=>M.pc(M.midi(pitch)));
+    const label=[p.id,s.name,b.number,voice,start,b.chord,n.p].join(' ');
+    if(voice==='middle'||voice==='left'&&p.roleFocus.keys!=='handDialogue'){
+     assert(pcs.every(pc=>h.pcs.includes(pc)),label);
+     if(voice==='middle')inner++;
+     if(h.quality==='°'||h.quality==='+')altered++;
+    }
+    for(const c of b.harmony.changes||[]){
+     if(Math.abs(start-c.t)<1e-8)changes++;
+     if(start<c.t-1e-8&&at>c.t+1e-8&&!n.d.endsWith('t'))
+      assert(pcs.every(pc=>c.h.pcs.includes(pc)),label+' rings through the turn');
+    }
+   }
+  }
+ }
+ assert(altered>0&&changes>0&&inner>0);
+});

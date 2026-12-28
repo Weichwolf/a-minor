@@ -165,3 +165,15 @@ test('a written anticipation sustains across the next bar without restarting the
   assert(events.some(e=>e.data[0]===(128|channel)&&e.tick===at+1920));
  }
 });
+
+test('offset triplets beam together, independently of adjacent eighths and the other hand',()=>{
+ const score={clientWidth:Infinity};
+ const voice=p=>['e','et','et','et','e','h'].map((d,i)=>({p,d,tuplet:i===1?3:undefined,tupletEnd:i===3}));
+ N.render(score,{instrument:'keys',time:'4/4',notes:voice('G4'),bass:voice('C3')});
+ const ys=Array.from(score.innerHTML.matchAll(/y="([\d.-]+)" class="tuplet-number"/g),m=>Number(m[1]));
+ assert.equal(ys.length,2);
+ assert(ys[0]<104&&ys[1]>204,'one bracket outside each staff');
+ const beams=Array.from(score.innerHTML.matchAll(/<line x1="([\d.]+)" [^>]*x2="([\d.]+)" [^>]*class="beam"/g));
+ assert.equal(beams.length,4);
+ for(const i of [0,2])assert.equal(beams[i][2],beams[i+1][1],'triplet beam crosses the beat without a break');
+});
