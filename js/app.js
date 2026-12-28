@@ -124,7 +124,7 @@
     practice:spec => AM.practice.page(spec),
     repertoire:spec => AM.practice.page(spec.split('/')[0]),
     piece:spec => AM.repertoire.page(spec),
-    credits:() => `<h1>${t('credits')}</h1><div class="text">${md(t('creditsText'))}</div><ul><li>FluidR3 GM · Frank Wen · MIT · <a href="assets/soundfont/LICENSE.txt">${t('licenseText')}</a> · <a href="assets/soundfont/README.md">${t('sourceDetails')}</a></li><li>SpessaSynth · Spessasus · Apache-2.0 · <a href="assets/vendor/spessasynth-LICENSE">${t('licenseText')}</a> · <a href="assets/vendor/README.md">${t('sourceDetails')}</a></li><li>SpessaSynth Core · Spessasus · Apache-2.0 · <a href="assets/vendor/spessasynth-core-LICENSE">${t('licenseText')}</a></li><li>stb-vorbis · Apache-2.0 · <a href="assets/vendor/stb-vorbis-LICENSE">${t('licenseText')}</a></li><li>Bravura · Steinberg · SIL Open Font License 1.1 · <a href="assets/glyphs/OFL.txt">${t('licenseText')}</a></li><li>pdfmake · MIT · <a href="assets/vendor/pdfmake/LICENSE">${t('licenseText')}</a> · <a href="assets/vendor/pdfmake/README.md">${t('sourceDetails')}</a></li><li>SVG-to-PDFKit · MIT · <a href="assets/vendor/pdfmake/svg-to-pdfkit-LICENSE">${t('licenseText')}</a></li><li>DejaVu Sans · Bitstream Vera / DejaVu · <a href="assets/vendor/pdfmake/DejaVu-LICENSE">${t('licenseText')}</a></li></ul>`,
+    credits:() => `<h1>${t('credits')}</h1><div class="text">${md(t('creditsText'))}</div><ul class="licenses"><li>FluidR3 GM · Frank Wen · MIT · <a href="assets/soundfont/LICENSE.txt">${t('licenseText')}</a> · <a href="assets/soundfont/README.md">${t('sourceDetails')}</a></li><li>SpessaSynth · Spessasus · Apache-2.0 · <a href="assets/vendor/spessasynth-LICENSE">${t('licenseText')}</a> · <a href="assets/vendor/README.md">${t('sourceDetails')}</a></li><li>SpessaSynth Core · Spessasus · Apache-2.0 · <a href="assets/vendor/spessasynth-core-LICENSE">${t('licenseText')}</a></li><li>stb-vorbis · Apache-2.0 · <a href="assets/vendor/stb-vorbis-LICENSE">${t('licenseText')}</a></li><li>Bravura · Steinberg · SIL Open Font License 1.1 · <a href="assets/glyphs/OFL.txt">${t('licenseText')}</a></li><li>pdfmake · MIT · <a href="assets/vendor/pdfmake/LICENSE">${t('licenseText')}</a> · <a href="assets/vendor/pdfmake/README.md">${t('sourceDetails')}</a></li><li>SVG-to-PDFKit · MIT · <a href="assets/vendor/pdfmake/svg-to-pdfkit-LICENSE">${t('licenseText')}</a></li><li>DejaVu Sans · Bitstream Vera / DejaVu · <a href="assets/vendor/pdfmake/DejaVu-LICENSE">${t('licenseText')}</a></li></ul>`,
     home:() => AM.practice.page(),
     track:id => AM.practice.page(id==='keys'?'keys':'guitar'),
     phase:id => AM.practice.page(id?.startsWith('k')?'keys':'guitar'),
@@ -139,8 +139,8 @@
     },
     theory() {
       const b = I.book(), n = chapterNumbers(b);
-      return `<h1>${esc(b.title)}</h1><p class="lead">${esc(b.lead)}</p><div class="text">${md(b.intro || '')}</div>
-        ${b.parts.map(part => `<section class="toc"><h2>${esc(part.title)}</h2><ol>${part.chapters.map(c => `<li><a href="#/chapter/${c.id}"><span class="num">${n.get(c.id)}</span> ${esc(c.title)}</a></li>`).join('')}</ol></section>`).join('')}`;
+      return `<h1>${esc(b.title)}</h1><p class="lead">${esc(b.lead)}</p><details class="help"><summary>${t('theoryIntro')}</summary><div class="text">${md(b.intro || '')}</div></details>
+        <div class="contents">${b.parts.map(part => `<section class="toc"><h2>${esc(part.title)}</h2><ol>${part.chapters.map(c => `<li><a href="#/chapter/${c.id}"><span class="num">${n.get(c.id)}</span> ${esc(c.title)}</a></li>`).join('')}</ol></section>`).join('')}</div>`;
     },
     fretboard() {
       const options = (values,current) => values.map(([value,label]) => `<option value="${esc(value)}"${String(current) === String(value) ? ' selected' : ''}>${esc(label)}</option>`).join('');
@@ -166,9 +166,9 @@
       return `<nav class="crumbs"><a href="#/theory">${esc(b.title)}</a> › ${esc(c.part.title)}</nav><h1><span class="chapter-number">${n.get(c.id)}</span> ${esc(c.title)}</h1><article class="chapter">${blocks}</article>
         <nav class="pn">${k > 0 ? `<a href="#/chapter/${all[k - 1].id}">‹ ${n.get(all[k - 1].id)} ${esc(all[k - 1].title)}</a>` : '<span></span>'}${k < all.length - 1 ? `<a href="#/chapter/${all[k + 1].id}">${n.get(all[k + 1].id)} ${esc(all[k + 1].title)} ›</a>` : ''}</nav>`;
     },
-    midi:() => `<h1>MIDI</h1><p>${t('midiLead')}</p><div class="row"><button id="connect">${t('findOutputs')}</button><label>${t('output')} <select id="output"><option value="">${t('chooseDevice')}</option></select></label></div>
-      <p id="midi-status" role="status"></p><div class="text">${md(t('hardware'))}</div>
-      <h2>${t('repertoireRouting')}</h2><p>${t('repertoireRoutingLead')}</p><div class="row">${Object.entries(AM.midi.channels).map(([role,ch])=>`<label>${t(role==='keys'?'keyboardInstrument':role==='guitar'?'guitarInstrument':role==='bass'?'bassInstrument':'drums')} · ${ch+1} <select data-midi-route="${ch}"></select></label>`).join('')}</div>${playerControls({type:'drums',drums:'half',time:'4/4',bars:2},60)}<p>${t('midiTest')}</p>`,
+    midi:() => `<h1>MIDI</h1><p class="lead">${t('midiLead')}</p><section class="device"><div class="row"><button class="primary" id="connect">${t('findOutputs')}</button><label>${t('output')} <select id="output"><option value="">${t('chooseDevice')}</option></select></label></div>
+      <p id="midi-status" role="status"></p><details class="help"><summary>${t('midiHelp')}</summary><div class="text">${md(t('hardware'))}</div></details></section>
+      <h2>${t('repertoireRouting')}</h2><p>${t('repertoireRoutingLead')}</p><div class="routing">${Object.entries(AM.midi.channels).map(([role,ch])=>`<label>${t(role==='keys'?'keyboardInstrument':role==='guitar'?'guitarInstrument':role==='bass'?'bassInstrument':'drums')} · ${ch+1} <select data-midi-route="${ch}"></select></label>`).join('')}</div>${playerControls({type:'drums',drums:'half',time:'4/4',bars:2},60)}<p>${t('midiTest')}</p>`,
     bookmarks:() => AM.bookmarks.page(),
     log:() => AM.bookmarks.page()
   };

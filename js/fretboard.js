@@ -2,7 +2,7 @@ AM.fretboard = (() => {
   const M = AM.music;
   function render(el, o) {
     const frets = o.frets ?? 15, first = o.firstFret ?? 0, left = 70, top = 20, sh = 28;
-    const count = frets - Math.max(1,first) + 1, fw = 48, W = left + fw * count + 12, H = top + sh * 5 + 30;
+    const count = frets - Math.max(1,first) + 1, fw = 48, W = left + fw * count + 12, H = top + sh * 5 + 38;
     if (!Number.isInteger(frets) || !Number.isInteger(first) || first < 0 || frets < Math.max(first,1) || frets > 24) throw Error('Invalid fret range');
     const flats = o.flats ?? false;
     const pcs = o.pcs ?? (o.scale ? M.scalePcs(o.root, o.scale) : []);
@@ -14,7 +14,7 @@ AM.fretboard = (() => {
     for (let f = 0; f <= count; f++) {
       const x = left + f * fw;
       g += `<line x1="${x}" y1="${top}" x2="${x}" y2="${top + sh * 5}" class="${!f && first === 0 ? 'nut' : 'fret'}"/>`;
-      if (f) g += `<text x="${x - fw / 2}" y="${top + sh * 5 + 18}" class="fnum">${Math.max(1,first) + f - 1}</text>`;
+      if (f) g += `<text x="${x - fw / 2}" y="${top + sh * 5 + 28}" class="fnum">${Math.max(1,first) + f - 1}</text>`;
     }
     [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter(f => f >= first && f <= frets).forEach(f => {
       const x = xOf(f), ys = f % 12 === 0 ? [1.5, 3.5] : [2.5];

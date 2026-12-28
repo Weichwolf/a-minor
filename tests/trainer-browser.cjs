@@ -33,7 +33,23 @@ const {randomUUID}=require('node:crypto');
       window.port=port;
     });
     await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');
+    const navigation=async()=>page.locator('.top .links a').allTextContents();
+    const links=await navigation();
+    assert.deepEqual(links,['Training','Theorie','Praxis','Griffbrett','MIDI','Bookmarks']);
+    await page.setViewportSize({width:320,height:740});
+    for(const route of ['practice','theory','fretboard','midi','bookmarks','practice/keys','credits']){
+      await page.goto(base+'/#/'+route);
+      await page.waitForSelector('main h1');
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),route);
+    }
+    await page.setViewportSize({width:445,height:740});
+    await page.selectOption('#language','en');
+    assert(await page.locator('.top .links').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.selectOption('#language','de');
     await page.click('a[href="/training/"]');
+    assert.deepEqual(await navigation(),links);
+    assert.equal(await page.locator('.top [aria-current="page"]').innerText(),'Training');
+    await page.setViewportSize({width:1280,height:800});
     const password=randomUUID();
     await page.fill('#id_username','local-test');
     for(const field of await page.locator('[type=password]').all())await field.fill(password);

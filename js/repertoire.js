@@ -115,7 +115,7 @@ AM.repertoire = (() => {
       target.innerHTML=`${source?'':heading}
       <div class="rep-player player">
         <div class="playback">
-          <span class="rep-transport"><button data-transport="listen">${t('listen')}</button><button data-transport="practice">${t('practice')}</button></span>
+          <span class="rep-transport"><button data-transport="listen">${t('listen')}</button><button class="primary" data-transport="practice">${t('practice')}</button></span>
           <p class="rep-status small" role="status"></p><progress id="rep-progress" max="${sequence.duration}" value="0" aria-label="${t('playbackProgress')}"></progress>
           <label class="master-level" title="${t('masterVolume')}">Master
             <input type="range" id="rep-master" aria-label="${t('masterVolume')}" min="0" max="100" value="${Math.round(master*100)}">

@@ -39,9 +39,26 @@ AM.practice = (() => {
     return best.seed;
   }
   let saved={};try{const v=JSON.parse(localStorage.getItem(K));for(const i of instruments)if(validGrade(v?.[i]?.grade)&&validSeed(v[i].seed))saved[i]={grade:v[i].grade,seed:v[i].seed,style:validStyle(v[i].style)?v[i].style:'rock'};}catch{}
+  function instrumentArt(instrument){
+    const art={
+      keys:'<rect x="10" y="18" width="140" height="64" rx="5"/><path d="M30 18v64m20 0V18m20 0v64m20 0V18m20 0v64m20 0V18"/><path fill="currentColor" d="M25 18h10v37H25zm20 0h10v37H45zm40 0h10v37H85zm20 0h10v37h-10zm20 0h10v37h-10z"/>',
+      drums:'<ellipse cx="80" cy="32" rx="62" ry="18"/><path d="M18 32v33a62 18 0 0 0 124 0V32M24 40v32m22-25v33m34-30v33m34-36v33m22-40v32M64 34 20 5m74 27 46-27" /><path opacity=".5" d="M18 58a62 18 0 0 0 124 0"/>',
+      guitar:'<path d="M10 20h140M10 32h140M10 44h140M10 56h140M10 68h140M10 80h140"/><g fill="currentColor"><circle cx="30" cy="56" r="5"/><circle cx="67" cy="44" r="5"/><circle cx="101" cy="32" r="5"/></g>',
+      bass:'<path d="M10 20h140M10 40h140M10 60h140M10 80h140" stroke-width="3"/><g fill="currentColor"><circle cx="67" cy="60" r="6"/><circle cx="101" cy="40" r="6"/><circle cx="132" cy="20" r="6"/></g>'
+    };
+    const frets='<path opacity=".55" d="M10 14v72m39-72v72m36-72v72m33-72v72m32-72v72"/>';
+    return `<svg aria-hidden="true" viewBox="0 0 160 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${['guitar','bass'].includes(instrument)?frets:''}${art[instrument]}</svg>`;
+  }
+  function instrumentPicker(){
+    return `<div class="eyebrow">${t('difficulty')} 0–5 · ${t('styleChoice')}</div>
+      <h1>${t('practiceMode')}</h1><p class="lead">${t('practiceLead')}</p>
+      <div class="tracks">${instruments.map(i=>`<a class="track" href="#/practice/${i}">
+        <div><h2>${title(i)}</h2><p>${t('practice'+i[0].toUpperCase()+i.slice(1)+'Lead')}</p></div>
+        ${instrumentArt(i)}</a>`).join('')}</div>`;
+  }
   function page(spec=''){
     const [instrument,gText,styleText,nText]=spec.split('/');
-    if(!instruments.includes(instrument))return `<h1>${t('practiceMode')}</h1><p class="lead">${t('practiceLead')}</p><div class="tracks">${instruments.map(i=>`<a class="track" href="#/practice/${i}"><h2>${title(i)}</h2><p>${t('practice'+i[0].toUpperCase()+i.slice(1)+'Lead')}</p><p class="meta">${t('difficulty')} 0–5 · ${t('styleChoice')}</p></a>`).join('')}</div>`;
+    if(!instruments.includes(instrument))return instrumentPicker();
     const previous=saved[instrument],g=gText===undefined?previous?.grade:Number(gText),grade=validGrade(g)?g:0;
     const candidate=validStyle(styleText)?styleText:previous?.style??'rock',requested=nText===undefined?gText===undefined?previous?.seed:undefined:Number(nText);
     // An archived score is immutable, including styles formerly available in
