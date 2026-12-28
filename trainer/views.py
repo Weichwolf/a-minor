@@ -16,7 +16,7 @@ from .models import Piece
 
 def generator(request):
     html = (settings.ROOT / 'index.html').read_text()
-    return HttpResponse(html.replace('<span class="top-tools">', '<a href="/training/">Training</a><span class="top-tools">'))
+    return HttpResponse(html.replace('<!--training-->', '<a href="/training/">Training</a>'))
 
 
 @never_cache

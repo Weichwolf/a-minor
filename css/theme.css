@@ -1,0 +1,44 @@
+:root{color-scheme:dark;--green:#cbf379;--edge:#383e41;--muted:#abb5b9;--panel:#1e2123;--paper:#f8f9f7;font:15px/1.48 system-ui,sans-serif;--bg:#131516;--ink:#f2f4f2;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body{margin:0}
+a{color:var(--green);text-decoration:none}
+button,select,input,textarea,.btn{font:inherit;font-size:14px;border:1px solid var(--edge);background:#151819;color:inherit;border-radius:8px;padding:9px 13px;min-width:0;max-width:100%;accent-color:var(--green)}
+button,summary,select,.btn{cursor:pointer}
+button,.btn{background:#2a2e31;font-weight:590}
+.btn:hover,button:hover:enabled{border-color:#8e999f;background:#33383c}
+button:disabled{opacity:.5;cursor:default}
+button.primary:not([data-playing]){background:var(--green);color:#1a2608;border-color:transparent}
+button.primary:not([data-playing]):hover:enabled{background:#dcff98}
+h1,h2{letter-spacing:-.04em;line-height:1.22}
+h1{font-size:clamp(26px,3vw,36px);margin-top:6px}
+h2{font-size:19px}
+.eyebrow{font:600 12px ui-monospace,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.075em}
+.account{margin-left:auto;color:var(--muted);font-size:13px}
+.account button{padding:6px 10px}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.top,.top a,.top .links{display:flex;align-items:center;gap:4px}
+.top{
+  position:sticky;top:0;z-index:5;flex:none;
+  min-height:68px;padding:8px max(3.5%,(100% - 1240px)/2);
+  background:#191b1d;border-bottom:1px solid var(--edge);
+}
+.top a{padding:8px 12px;color:var(--muted);font-weight:550;border-radius:8px}
+.top .brand{font-weight:750;letter-spacing:-1.3px;color:white;font-size:24px;padding-left:0;margin-right:16px;gap:9px}
+.brand svg{color:var(--green)}
+.links a:is(.active,:hover){background:#303536;color:white}
+.top-tools{margin-left:auto}
+.top select{padding:6px 9px}
+.account{min-width:0}
+.account span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1020px){
+  .top{flex-wrap:wrap;padding-block:4px 8px}
+  .top .links{order:3;width:100%;justify-content:space-between}
+  .top .brand{padding-block:4px;font-size:21px}
+  .links a{font-size:clamp(11px,3vw,14px);padding:6px clamp(2px,1vw,12px)}
+}
+@media(max-width:430px){
+  .top{padding-inline:8px}
+  .account span{display:none}
+  .top .links{gap:0}
+  .links a{padding-inline:2px;font-size:clamp(10px,2.85vw,12px)}
+}
