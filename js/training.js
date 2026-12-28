@@ -46,7 +46,58 @@
     $('rows').innerHTML=items.join('')||'<p>Hier sind noch keine Einträge.</p>';
     disable();
   }
+  let scoreRows=[],activeBar=-1,displayTime=0;
+  function display(staff){
+    $('rep-scores').hidden=!staff;
+    $('chart').hidden=staff;
+    $('staff-view').setAttribute('aria-pressed',staff);
+    $('roll-view').setAttribute('aria-pressed',!staff);
+    if(staff&&segment){activeBar=-1;followScore(displayTime);}
+  }
+  function engrave(){
+    const panel=$('rep-scores');
+    display(true);
+    try{
+      const sections=AM.trainingScore.sections(music,task,role);
+      panel.innerHTML=sections.map(s=>'<div class="rep-section">'+
+        '<div class="scorewrap"><div class="svg"></div></div>'.repeat(Math.ceil(s.bars.length/4))+'</div>').join('');
+      AM.scoreSheet.render(panel,sections,role,music,true,AM.i18n.t);
+      panel.querySelectorAll('.rep-section').forEach((block,i)=>{
+        const rows=block.querySelectorAll('.scorewrap');
+        sections[i].bars.forEach((_,j)=>scoreRows.push({row:rows[Math.floor(j/4)],bar:j}));
+      });
+      panel.scrollTop=0;
+    }catch(error){
+      console.warn('Notenansicht nicht verfügbar',error);
+      $('staff-view').disabled=true;
+      display(false);
+      notice('Diese Passage lässt sich nicht als Noten darstellen. Die Spielspur ist verfügbar.');
+    }
+  }
+  function followScore(time){
+    displayTime=time;
+    if($('rep-scores').hidden||!scoreRows.length)return;
+    const index=Math.max(0,Math.min(scoreRows.length-1,segment.bars.findLastIndex(t=>t<=time)));
+    if(index===activeBar)return;
+    const {row,bar}=scoreRows[index];
+    $('rep-scores').querySelector('.playing-row')?.classList.remove('playing-row');
+    activeBar=index;
+    row.classList.add('playing-row');
+    const panel=$('rep-scores');
+    AM.scoreSheet.follow(panel,row,bar);
+    panel.querySelector('.current-bar')?.remove();
+    const svg=row.querySelector('svg'),lines=svg.querySelectorAll('line.bar'),local=bar%4;
+    const x=local?lines[local-1].x1.baseVal.value:0;
+    const right=lines[local].x1.baseVal.value,box=svg.viewBox.baseVal;
+    const marker=document.createElementNS('http://www.w3.org/2000/svg','line');
+    marker.setAttribute('class','current-bar');
+    marker.setAttribute('x1',x);marker.setAttribute('x2',right);
+    marker.setAttribute('y1',box.y+box.height-2);
+    marker.setAttribute('y2',box.y+box.height-2);
+    svg.append(marker);
+  }
   function draw(time=0,marks=[]){
+    followScore(time);
     const {targets,bars}=segment;
     const where=Math.max(0,Math.min(bars.length-2,bars.findLastIndex(t=>t<=time)));
     const width=innerWidth<650?1:2,first=Math.floor(where/width)*width,last=Math.min(first+width,bars.length-1);
@@ -77,6 +128,7 @@
     $('roll').innerHTML=svg;
     const cursor=$('cursor');
     return t=>{
+      followScore(t);
       if(t>=bars[last]&&last<bars.length-1)return draw(t);
       cursor.setAttribute('transform','translate('+x(Math.min(bars[last],Math.max(t,bars[first])))+',0)');
       return null;
@@ -89,6 +141,9 @@
     notice();text('feedback','');$('result').hidden=true;$('confirm').hidden=true;$('sheet').hidden=true;
     text('kind',kind(t)+' · '+t.source+' · '+level(t.grade));
     text('title',t.title);text('position',label(t));text('tempo',t.speed+' %');
+    scoreRows=[];activeBar=-1;displayTime=0;
+    $('staff-view').disabled=false;
+    $('rep-scores').replaceChildren();
     $('roll').replaceChildren();dashboard();
     const last=plan.history.find(a=>a.task.piece===t.piece);
     const weakness=plan.weak==='pitch'?'Tonwechsel':'Einsätze';
@@ -108,13 +163,14 @@
       if(!segment.targets.length)throw Error('In diesem Abschnitt fehlen Noten.');
       if(!t.piece){
         text('advice',(t.focus==='pitch'?'Treffsicherheit':'Timing')+' · '+AM.i18n.t('focus_'+t.skill));
-        text('position','Abschnitt '+data.section+' · vier Takte');
+        text('position','Abschnitt '+data.section+' · Takt '+data.score.startBar+'–'+(data.score.startBar+3));
       }
       if(t.pdf||data.link){
         $('sheet').hidden=false;$('sheet').href=t.pdf?url(t.piece+'/pdf'):data.link;
         text('sheet',t.pdf?'Noten als PDF ↗':'Zur Partitur ↗');
       }
       text('tempo',Math.round(60/segment.pulse)+' BPM · '+t.speed+' %');
+      engrave();
       draw()(0);
     }catch(e){if(ticket===selection){music=null;notice(e.message);}}
     disable();
@@ -245,7 +301,7 @@
         paint=paint(t)||paint;
         const bar=Math.max(0,Math.min(sequence.bars.length-2,sequence.bars.findLastIndex(b=>b<=t)));
         text('feedback',t<0?'Einzählen · '+Math.ceil(-t/pulse):
-          (listen?'Anhören':guitar?'Audioeingang':'MIDI · '+hits.length+' Töne')+' · Takt '+(task.start+bar+1));
+          (listen?'Anhören':guitar?'Audioeingang':'MIDI · '+hits.length+' Töne')+' · Takt '+((music.score?.startBar??task.start+1)+bar));
         frame=requestAnimationFrame(animate);
       };
       animate();
@@ -279,9 +335,16 @@
   $('latency').onchange=()=>store.setItem('trainer-latency-'+role,$('latency').value);
   $('master').value=store.getItem('trainer-master')??75;
   $('master').oninput=e=>{AM.soundfont.setMaster(Number(e.target.value)/100);store.setItem('trainer-master',e.target.value);};
-  $('queue').onclick=e=>{const el=e.target.closest('[data-queue]');if(el)choose(plan.tasks[el.dataset.queue]);};
+  $('queue').onclick=e=>{
+    const el=e.target.closest('[data-queue]');
+    if(!el)return;
+    choose(plan.tasks[el.dataset.queue]);
+    if(innerWidth<=800)$('listen').scrollIntoView({block:'center'});
+  };
   $('rows').onclick=e=>{if(e.target.dataset.pick){choose(plan.library[e.target.dataset.pick]);$('title').scrollIntoView({block:'center'});}};
   $('next').onclick=()=>choose(plan.tasks[0]);
+  $('staff-view').onclick=()=>display(true);
+  $('roll-view').onclick=()=>display(false);
   $('listen').onclick=()=>start(true);
   $('play').onclick=()=>start(false);
   $('stop').onclick=stop;
@@ -291,6 +354,6 @@
   $('past').onclick=()=>{showPast=true;rows();};
   window.addEventListener('pagehide',stop);
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)stop();});
-  window.addEventListener('resize',()=>{if(!busy&&segment)draw()(0);});
+  window.addEventListener('resize',()=>{activeBar=-1;if(!busy&&segment)draw(displayTime)(displayTime);});
   load();
 })();

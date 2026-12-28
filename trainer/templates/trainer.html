@@ -8,6 +8,23 @@
 <div id="board" hidden>
   <div class="dashboard">
     <aside>
+      <section class="panel lesson">
+        <div class="controls"><button id="listen">▶ Anhören</button><button class="primary" id="play">Mitspielen</button>
+          <button id="stop" hidden>■ Stopp</button>
+          <label class="volume">Master <input id="master" type="range" min="0" max="100" value="75"></label>
+        </div>
+        <p id="feedback" role="status"></p>
+        <div id="confirm" hidden><p>Akkorde erkannt. Die Tonhöhen einzelner Akkordtöne kann der Trainer nicht sicher prüfen. Waren deine Griffe richtig?</p>
+          <button id="yes">Ja, Griffe stimmen</button><button id="no">Noch unsicher</button>
+        </div>
+        <div id="result" hidden><div id="report"></div><button id="next" class="primary">Weiter →</button></div>
+        <details id="devices"><summary id="setup"></summary>
+          <p id="help"></p><div class="controls"><button id="connect">Eingänge suchen</button>
+          <select id="input" aria-label="Eingang"><option value="">Automatisch</option></select>
+          <label>Korrektur <input id="latency" type="number" min="-500" max="500" value="0"> ms</label></div>
+          <small>Bei konstant verspäteten Einsätzen die gemessene Verzögerung positiv eintragen. Nur die Auswertung wird gespeichert.</small>
+        </details>
+      </section>
       <section class="panel"><div class="between"><h2>Tagesziel</h2><strong id="goal"></strong></div>
         <div id="steps"></div><div id="streak"></div><p class="hint" id="guidance"></p>
       </section>
@@ -19,27 +36,24 @@
         <div class="numbers"><div><strong id="pitch"></strong>Treffer</div><div><strong id="timing"></strong>Timing</div></div>
       </section>
     </aside>
-    <section class="panel lesson">
-      <div id="kind" class="eyebrow"></div>
-      <div class="between"><h2 id="title"></h2><a id="sheet" target="_blank" rel="noopener"></a></div>
-      <p id="advice"></p><p id="why"></p>
-      <div id="chart"><svg id="roll" viewBox="0 0 800 245" aria-label="Spielspur"></svg></div>
-      <div class="between caption"><span id="position"></span><span id="tempo"></span></div>
-      <div class="controls"><button id="listen">▶ Anhören</button><button class="primary" id="play">Mitspielen</button>
-        <button id="stop" hidden>■ Stopp</button>
-        <label class="volume">Master <input id="master" type="range" min="0" max="100" value="75"></label>
-      </div>
-      <p id="feedback" role="status"></p>
-      <div id="confirm" hidden><p>Akkorde erkannt. Die Tonhöhen einzelner Akkordtöne kann der Trainer nicht sicher prüfen. Waren deine Griffe richtig?</p>
-        <button id="yes">Ja, Griffe stimmen</button><button id="no">Noch unsicher</button>
-      </div>
-      <div id="result" hidden><div id="report"></div><button id="next" class="primary">Weiter →</button></div>
-      <details id="devices"><summary id="setup"></summary>
-        <p id="help"></p><div class="controls"><button id="connect">Eingänge suchen</button>
-        <select id="input" aria-label="Eingang"><option value="">Automatisch</option></select>
-        <label>Korrektur <input id="latency" type="number" min="-500" max="500" value="0"> ms</label></div>
-        <small>Bei konstant verspäteten Einsätzen die gemessene Verzögerung positiv eintragen. Nur die Auswertung wird gespeichert.</small>
-      </details>
+    <section class="sheet">
+      <header>
+        <div class="between">
+          <div id="kind" class="eyebrow"></div>
+          <a id="sheet" target="_blank" rel="noopener"></a>
+        </div>
+        <h2 id="title"></h2>
+        <div class="between">
+          <div class="lead"><span id="position"></span> · <span id="tempo"></span></div>
+          <div id="display" class="tabs">
+            <button id="staff-view" aria-pressed="true">Noten</button>
+            <button id="roll-view" aria-pressed="false">Spielspur</button>
+          </div>
+        </div>
+        <p id="advice"></p><p id="why"></p>
+      </header>
+      <div id="rep-scores" aria-label="Noten der Übung"></div>
+      <div id="chart" hidden><svg id="roll" viewBox="0 0 800 245" aria-label="Spielspur"></svg></div>
     </section>
   </div>
   <section class="panel lower">
@@ -49,6 +63,7 @@
   </section>
 </div>
 <script src="js/music.js"></script><script src="js/glyphs.js"></script><script src="js/notation.js"></script>
+<script src="js/score-sheet.js"></script>
 <script src="js/midi.js"></script><script src="js/soundfont.js"></script><script src="js/audio.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/practice-generator.js"></script><script src="js/practice-rhythm.js"></script>
@@ -56,5 +71,6 @@
 <script src="js/practice-design.js"></script><script src="js/practice-motifs.js"></script>
 <script src="js/practice-recipes.js"></script><script src="js/practice-phrasing.js"></script>
 <script src="js/practice-composer.js"></script>
+<script src="js/training-score.js"></script>
 <script src="js/training-engine.js"></script><script src="js/training.js"></script>
 {% endblock %}

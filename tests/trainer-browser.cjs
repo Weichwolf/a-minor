@@ -62,6 +62,13 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.equal(new URL(page.url()).hash,'');
     await page.click('.login button');
     await page.waitForSelector('#play:enabled');
+    await page.waitForSelector('#rep-scores .score .head');
+    assert.equal(await page.locator('#rep-scores .score .staff').count(),10);
+    assert.equal(await page.locator('#rep-scores .current-bar').count(),1);
+    await page.click('#roll-view');
+    assert(await page.isVisible('#roll'));
+    await page.click('#staff-view');
+    assert(await page.isVisible('#rep-scores .score'));
     await page.evaluate(()=>{
       const play=AM.soundfont.play;
       AM.soundfont.play=async(...args)=>{
@@ -82,8 +89,14 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.match(await page.innerText('#tempo'),/85 %/);
     await page.click('[data-queue="1"]');await page.waitForSelector('#play:enabled');
     assert.match(await page.innerText('#kind'),/Generator/i);
+    await page.waitForSelector('#rep-scores .score .chord');
+    await page.setViewportSize({width:390,height:844});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.setViewportSize({width:1280,height:800});
     await page.click('[data-role=guitar]');await page.waitForSelector('#play:enabled');
     assert.equal(await page.innerText('#goal'),'0 / 6');
+    await page.waitForSelector('#rep-scores .score .head');
+    assert.equal(await page.locator('#rep-scores .score .staff').count(),5);
     await page.evaluate(()=>{
       navigator.mediaDevices.getUserMedia=async()=>{
         const ctx=AM.audio.get(),dest=ctx.createMediaStreamDestination();

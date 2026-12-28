@@ -27,7 +27,7 @@ AM.training = (() => {
         parts[name]=notes;
       }
       if(!parts[role].length)continue;
-      return {parts,bars:Array.from({length:5},(_,i)=>bar*i),beats:Array(4).fill(meter.len/meter.q),
+      return {parts,score:{...s,bars:s.bars.slice(0,4)},maxFret:piece.maxFret,bars:Array.from({length:5},(_,i)=>bar*i),beats:Array(4).fill(meter.len/meter.q),
         link:'/#/practice/'+role+'/'+task.grade+'/rock/'+seed,section:s.name};
     }
     throw Error('Für dieses Lernziel fehlt eine passende Übung.');
