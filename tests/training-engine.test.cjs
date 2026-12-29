@@ -83,22 +83,3 @@ test('only correct pitches contribute to calibration, chords have one vote',()=>
   assert.equal(result.sample.center,40);
   assert.equal(result.sample.jitter,10);
 });
-
-test('optional tracking requires stable takes, limits steps and preserves the reference',()=>{
-  const {calibrate}=AM.training;
-  const initial={base:50,value:50,history:[],auto:true};
-  const run=(state,raw,changes={})=>calibrate(state,{correction:state.value,pitch:100,
-    sample:{center:raw-state.value,count:5,jitter:8,steady:true},...changes});
-  assert.equal(run(initial,100,{unverified:true}),initial);
-  assert.equal(run(initial,100,{pitch:70}),initial);
-  for(const [raw,auto,end] of [[100,true,70],[0,true,30],[60,true,60],[100,false,50]]){
-    let state={...initial,auto};
-    for(let i=1;i<=25;i++){
-      state=run(state,raw);
-      if(i<5)assert.equal(state.value,50);
-      if(i===5&&auto)assert.equal(Math.abs(state.value-50),5);
-    }
-    assert.equal(state.history.length,15);
-    assert.equal(state.value,end);
-  }
-});

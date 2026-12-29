@@ -28,12 +28,10 @@
             <button id="apply-latency" class="primary" hidden>Übernehmen</button>
           </div>
           <p id="measurement" role="status"></p>
-          <label class="automatic"><input id="auto-latency" type="checkbox"> Automatisch nachregeln (±20 ms)</label>
-          <div id="calibration" role="status"></div>
           <div class="controls">
-          <label id="manual-latency">Basis <input id="latency" type="number" min="-500" max="500" value="0"> ms</label>
+          <label id="manual-latency">Korrektur <input id="latency" type="number" min="-500" max="500" value="0"> ms</label>
           <button id="reset-latency">Zurücksetzen</button></div>
-          <small>Der Jitter zeigt, wie stark deine Einsätze streuen. Die Automatik lernt aus gleichmäßigen Durchgängen. Auch deine Spielweise beeinflusst die Schätzung.</small>
+          <small>Der Jitter zeigt, wie stark deine Einsätze streuen. Die Korrektur bleibt fest, bis du sie änderst.</small>
         </details>
       </section>
       <section class="panel"><div class="between"><h2>Tagesziel</h2><strong id="goal"></strong></div>

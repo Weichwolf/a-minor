@@ -97,6 +97,14 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       await page.click('#setup');
     }
     await measure(50);
+    assert.equal(await page.locator('#auto-latency').count(),0);
+    await page.evaluate(()=>{
+      const key='trainer-timing:'+document.querySelector('#board').dataset.user+':keys:device:default';
+      localStorage.setItem(key,JSON.stringify({base:25,value:45,auto:true,history:[]}));
+    });
+    await page.reload();await page.waitForSelector('#play:enabled');
+    assert.equal(await page.inputValue('#latency'),'25');
+    const attempt=page.waitForRequest(r=>r.url().endsWith('/keys/attempt/'));
     await page.evaluate(()=>{
       const play=AM.soundfont.play;
       AM.soundfont.play=async(...args)=>{
@@ -111,6 +119,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       };
     });
     await page.click('#play');await page.waitForSelector('#next');
+    assert.equal((await attempt).postDataJSON().correction,25);
     assert.match(await page.innerText('#report'),/^100 %/);
     await page.reload();await page.waitForSelector('#play:enabled');
     assert.equal(await page.innerText('#goal'),'1 / 6');
