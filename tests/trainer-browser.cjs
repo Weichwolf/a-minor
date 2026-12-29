@@ -70,6 +70,34 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.click('#staff-view');
     assert(await page.isVisible('#rep-scores .score'));
     await page.evaluate(()=>{
+      const original=AM.soundfont.play;
+      AM.soundfont.play=async(...args)=>{
+        AM.soundfont.play=original;
+        await original(...args);
+        const clicks=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===153&&e.data[2]>0).slice(4);
+        const timer=setInterval(()=>{
+          const target=clicks[0].t+.05;
+          if(AM.soundfont.currentTime<target)return;
+          port.onmidimessage({data:[144,45,70],timeStamp:performance.now()+(target-AM.soundfont.currentTime)*1000});
+          clicks.shift();if(!clicks.length)clearInterval(timer);
+        },5);
+      };
+    });
+    async function measure(expected){
+      await page.click('#setup');
+      await page.click('#measure-latency');
+      await page.waitForFunction(()=>document.querySelector('#measurement').textContent.length>0);
+      assert(await page.isVisible('#apply-latency'),await page.innerText('#measurement'));
+      assert.equal(await page.innerText('#goal'),'0 / 6');
+      assert.equal(await page.inputValue('#latency'),'0');
+      await page.click('#apply-latency');
+      const measured=Number(await page.inputValue('#latency'));console.log('Calibration',expected,measured);
+      assert(Math.abs(measured-expected)<35,String(measured));
+      await page.click('#reset-latency');
+      await page.click('#setup');
+    }
+    await measure(50);
+    await page.evaluate(()=>{
       const play=AM.soundfont.play;
       AM.soundfont.play=async(...args)=>{
         await play(...args);
@@ -107,14 +135,27 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
         AM.soundfont.play=async(...args)=>{
           await play(...args);
           const events=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===153&&e.data[2]>0);
-          const time=ctx.currentTime+events[4].t-AM.soundfont.currentTime;
-          gain.gain.setValueAtTime(.35,time);
-          gain.gain.setValueAtTime(0,time+.25);
+          // Schedule from the live count-in, independently of the trainer's
+          // recording origin. The prior song may still be visible at load.
+          setTimeout(()=>{
+            const time=ctx.currentTime+events[4].t-AM.soundfont.currentTime;
+            AM.soundfont.play=play;
+            if(events.length===16){
+              for(let i=0;i<12;i++){
+                gain.gain.setValueAtTime(.35,time+i*.75+.06);
+                gain.gain.setValueAtTime(0,time+i*.75+.3);
+              }
+              return;
+            }
+            gain.gain.setValueAtTime(.35,time);
+            gain.gain.setValueAtTime(0,time+.25);
+          },200);
         };
         return dest.stream;
       };
     });
-    await page.click('#play');await page.waitForSelector('#next');
+    await measure(60);
+    await page.click('#play');await page.waitForSelector('#next').catch(async e=>{console.error(errors,await page.innerText('#feedback'),await page.innerText('#notice'));throw e;});
     assert.match(await page.innerText('#report'),/100 % Treffer/,await page.innerText('#feedback'));
     await page.click('.account button');await email.waitFor();
     const replay=await page.request.post(base+'/training/login/',{

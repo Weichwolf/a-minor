@@ -42,7 +42,15 @@ Diese Startwerte sind veränderbare didaktische Entscheidungen in `trainer/cours
 
 Für Keyboard in einem Web-MIDI-fähigen Browser unter „MIDI-Eingang & Latenz“ das Keyboard auswählen. Die Auswertung ordnet auch bei gleichzeitig gedrückten Akkordtönen jeden MIDI-Anschlag höchstens einem erwarteten Ton zu. Für Gitarre ein sauberes Eingangssignal und Kopfhörer verwenden. AudioWorklet erfasst das Signal, eine Anschlagserkennung und eine monophone Tonhöhenschätzung werten es lokal aus. Bei Akkorden zählt der Anschlag. Die Griffkontrolle erfolgt durch Selbsteinschätzung. Bei Unsicherheit bleibt die Passage offen. Verzerrung, Übersprechen, schnelle gebundene Figuren und Bendings können die Messung verfälschen.
 
-Die Messung toleriert für die Zuordnung 240 ms und für pünktliche Einsätze 95 ms. Treffer und Timing haben gleiches Gewicht. Fehlende und zusätzliche Anschläge senken den Wert. Passagen brauchen mindestens 85 Punkte, ganze Stücke 90 und beide Teilwerte mindestens 80. Haltezeit, Dynamik und Pedal werden derzeit nicht bewertet. Eine feste Geräteverzögerung kann pro Instrument in Millisekunden korrigiert werden.
+Die Messung toleriert für die Zuordnung 240 ms und für pünktliche Einsätze 95 ms. Treffer und Timing haben gleiches Gewicht. Fehlende und zusätzliche Anschläge senken den Wert. Passagen brauchen mindestens 85 Punkte, ganze Stücke 90 und beide Teilwerte mindestens 80. Haltezeit, Dynamik und Pedal werden derzeit nicht bewertet.
+
+### Latenz einmessen
+
+Unter „MIDI-Eingang & Latenz“ oder „Audioeingang & Latenz“ den Eingang wählen und „Latenz einmessen“ starten. Kopfhörer verwenden. Vier Klicks abwarten, dann zwölfmal bei 80 BPM dieselbe Taste oder eine einzelne Saite anschlagen. Die Messung zählt nicht zum Tagesziel. Erst „Übernehmen“ setzt den Basiswert. Nach einem Wechsel von Kopfhörern oder Audioausgang erneut messen.
+
+Der Versatz ist der Median der zeitlichen Abstände zum Klick. Ein positiver Wert bedeutet spät. Der Jitter ist die mediane absolute Abweichung von diesem Median. Mindestens neun passende Einsätze sind nötig. Bei starkem Tempodrift, mehr als drei zusätzlichen Anschlägen oder über 35 ms Jitter verwirft der Trainer die Messung. Auch gleichmäßiges Vorziehen oder Nachspielen beeinflusst den Basiswert. Für Rhythmustraining empfiehlt sich deshalb eine feste, überprüfte Basis.
+
+Die optionale Nachregelung berücksichtigt bis zu 15 stabile Durchgänge mit je mindestens drei korrekten Einsätzen und 80 % Treffern. Akkordtöne zählen zusammen als ein Einsatz. Ab fünf konsistenten Durchgängen mit insgesamt mindestens 20 Einsätzen verschiebt sich die Nulllinie für künftige Versuche um maximal 5 ms pro Durchgang und insgesamt höchstens 20 ms gegenüber der Basis. Ausschalten stellt den Basiswert wieder her. Die Einstellungen und die letzten stabilen Messwerte liegen pro Konto, Instrument und Eingang im Browser. Eine neue Basis leert diese Messreihe.
 
 Die Datenbank speichert Aufgabe, Datum, Punktzahl und Fehlerkennzahlen. Rohaudio und eingehende MIDI-Nachrichten bleiben im Browser. Die Auswertung dient dem Selbststudium. Die Bewertungen kommen vom Client. Alle eingerichteten Konten teilen dieselbe Lesebibliothek und haben getrennte Lernstände.
 
