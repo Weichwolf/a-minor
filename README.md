@@ -6,7 +6,7 @@ Learn to read music and understand what you play. The public bilingual generator
 
 ## Private training
 
-Run `./deploy/run-local` with rootless Podman, approve your email address with `podman exec a-minor-dev python manage.py allow_email name@example.org`, then request a [login link](http://localhost:8080/training/). Local messages go to `~/.local/share/a-minor/outbox`. The German trainer uses your privately mounted Gigajam library and focused generator exercises. It tracks keyboard MIDI and guitar audio attempts separately. See [setup, course design, input calibration and MIDI import](docs/TRAINING.md).
+Run `./deploy/run-local` with rootless Podman, approve your email address with `podman exec a-minor-dev python manage.py allow_email name@example.org`, then request a [six-digit login code](http://localhost:8080/training/). Local messages go to `~/.local/share/a-minor/outbox`. The German trainer uses your privately mounted Gigajam library and focused generator exercises. It tracks keyboard MIDI and guitar audio attempts separately. See [setup, course design, input calibration and MIDI import](docs/TRAINING.md).
 
 ## Public features
 
