@@ -170,6 +170,11 @@ def submit(request, role):
             value = result[field]
             if type(value) is not int or not low<=value<=high:
                 raise ValueError(field)
+        for field, low, high in [('correction', -500, 500), ('jitter', 0, 480)]:
+            if field in data:
+                if type(data[field]) is not int or not low <= data[field] <= high:
+                    raise ValueError(field)
+                result[field] = data[field]
         if type(result['unverified']) is not bool:
             raise ValueError
     except (StopIteration, KeyError, TypeError, ValueError):

@@ -59,3 +59,46 @@ test('imported passages preserve chords, triplets, rests, ties and measure numbe
   for(const section of [first,last])for(const {keys} of section.bars)
     for(const part of [keys.notes,keys.bass])assert.equal(part.reduce((t,n)=>t+AM.notation.ticks(n.d),0),AM.music.meter(section.time).len*24);
 });
+
+test('calibration uses four lead-in and twelve measured clicks, rejects noisy takes',()=>{
+  const {clickTest,measure}=AM.training;
+  const {bytes,pulse,delay}=clickTest('keys');
+  assert.equal(delay,3);
+  const clicks=AM.midi.decode(bytes).events.filter(e=>e.data[0]===153&&e.data[2]>0);
+  assert.equal(clicks.length,16);
+  const take=offset=>clicks.slice(4).map(({t},i)=>({t:t-delay+offset(i)/1000}));
+  const hits=take(i=>i===6?210:80+[0,4,-4][i%3]);
+  assert.equal(measure(hits,pulse).center,80);
+  assert.equal(measure(hits,pulse).jitter,4);
+  assert.equal(measure(hits.slice(0,8),pulse),null);
+  assert.equal(measure(take(i=>i*13),pulse),null);
+  assert.equal(measure(take(i=>i%2?60:-60),pulse),null);
+  assert.equal(measure(take(()=>-50),pulse).center,-50);
+});
+
+test('only correct pitches contribute to calibration, chords have one vote',()=>{
+  const notes=[60,64,67,69].map((p,i)=>({t:Math.max(0,i-1),p,bar:0}));
+  const result=compare(notes,notes.map(({t,p},i)=>({t:t+[.02,.04,.05,.2][i],p:i===3?71:p})),false);
+  assert.equal(result.sample.count,2);
+  assert.equal(result.sample.center,40);
+  assert.equal(result.sample.jitter,10);
+});
+
+test('optional tracking requires stable takes, limits steps and preserves the reference',()=>{
+  const {calibrate}=AM.training;
+  const initial={base:50,value:50,history:[],auto:true};
+  const run=(state,raw,changes={})=>calibrate(state,{correction:state.value,pitch:100,
+    sample:{center:raw-state.value,count:5,jitter:8,steady:true},...changes});
+  assert.equal(run(initial,100,{unverified:true}),initial);
+  assert.equal(run(initial,100,{pitch:70}),initial);
+  for(const [raw,auto,end] of [[100,true,70],[0,true,30],[60,true,60],[100,false,50]]){
+    let state={...initial,auto};
+    for(let i=1;i<=25;i++){
+      state=run(state,raw);
+      if(i<5)assert.equal(state.value,50);
+      if(i===5&&auto)assert.equal(Math.abs(state.value-50),5);
+    }
+    assert.equal(state.history.length,15);
+    assert.equal(state.value,end);
+  }
+});

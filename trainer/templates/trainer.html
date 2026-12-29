@@ -5,7 +5,7 @@
   <div class="switch" id="roles"><button data-role="keys">Keyboard</button><button data-role="guitar">Gitarre</button></div>
 </div>
 <div id="notice" role="alert" hidden></div>
-<div id="board" hidden>
+<div id="board" data-user="{{ user.pk }}" hidden>
   <div class="dashboard">
     <aside>
       <section class="panel lesson">
@@ -21,8 +21,19 @@
         <details id="devices"><summary id="setup"></summary>
           <p id="help"></p><div class="controls"><button id="connect">Eingänge suchen</button>
           <select id="input" aria-label="Eingang"><option value="">Automatisch</option></select>
-          <label>Korrektur <input id="latency" type="number" min="-500" max="500" value="0"> ms</label></div>
-          <small>Bei konstant verspäteten Einsätzen die gemessene Verzögerung positiv eintragen. Nur die Auswertung wird gespeichert.</small>
+          </div>
+          <small>Mit Kopfhörern üben. Nach vier Einzählern zwölfmal im Takt eine einzelne Taste oder Saite anschlagen.</small>
+          <div class="controls">
+            <button id="measure-latency">Latenz einmessen</button>
+            <button id="apply-latency" class="primary" hidden>Übernehmen</button>
+          </div>
+          <p id="measurement" role="status"></p>
+          <label class="automatic"><input id="auto-latency" type="checkbox"> Automatisch nachregeln (±20 ms)</label>
+          <div id="calibration" role="status"></div>
+          <div class="controls">
+          <label id="manual-latency">Basis <input id="latency" type="number" min="-500" max="500" value="0"> ms</label>
+          <button id="reset-latency">Zurücksetzen</button></div>
+          <small>Der Jitter zeigt, wie stark deine Einsätze streuen. Die Automatik lernt aus gleichmäßigen Durchgängen. Auch deine Spielweise beeinflusst die Schätzung.</small>
         </details>
       </section>
       <section class="panel"><div class="between"><h2>Tagesziel</h2><strong id="goal"></strong></div>

@@ -67,3 +67,9 @@ main:has(.dashboard){width:min(96%,1600px)}
   .volume{flex-basis:100%}
 }
 .login input[name=code]{font:600 24px ui-monospace,monospace;letter-spacing:.25em;text-align:center}
+.automatic{display:flex;align-items:center;gap:8px;margin:16px 0 8px}
+.automatic input{width:16px;height:16px;margin:0}
+#calibration{font-size:13px;color:var(--green)}
+#devices .controls{margin-top:10px}
+#devices select{max-width:100%}
+#reset-latency{font-size:13px;padding:6px 9px}

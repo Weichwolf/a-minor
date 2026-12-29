@@ -74,9 +74,66 @@ AM.training = (() => {
     return attacks;
   }
 
+  // A chord counts as one onset. Use a robust centre so that a missed
+  // subdivision or a single late stroke cannot move the timing reference.
+  function median(values){
+    const sorted=[...values].sort((a,b)=>a-b),i=Math.floor(sorted.length/2);
+    return sorted.length%2?sorted[i]:(sorted[i-1]+sorted[i])/2;
+  }
+
+  function timingSample(onsets){
+    const values=[...onsets.values()].map(median),count=values.length;
+    if(count<2)return null;
+    const center=median(values),distances=values.map(x=>Math.abs(x-center));
+    const half=Math.floor(count/2);
+    return {
+      center:Math.round(center),count,jitter:Math.round(median(distances)),
+      steady:Math.abs(median(values.slice(0,half))-median(values.slice(-half)))<=55&&
+        distances.filter(d=>d<=55).length>=count*.75
+    };
+  }
+
+  function clickTest(role){
+    // Use the trainer's own count-in, soundfont and capture clock.
+    const bars=[0,3,6,9],beats=[4,4,4];
+    return prepare({bars,beats,parts:{[role]:[]}},{start:0,end:3,speed:100},role,false);
+  }
+
+  function measure(hits,pulse){
+    const clicks=new Map();
+    let extras=0;
+    for(const {t} of hits){
+      const index=Math.round(t/pulse),delta=Math.round((t-index*pulse)*1000);
+      if(index<0||index>=12||Math.abs(delta)>300||clicks.has(index)){extras++;continue;}
+      clicks.set(index,[delta]);
+    }
+    const sample=timingSample(clicks);
+    if(!sample||sample.count<9||extras>3||!sample.steady||sample.jitter>35)return null;
+    return sample;
+  }
+
+  function calibrate(state,result){
+    const s=result.sample;
+    if(!s||s.count<3||result.pitch<80||!s.steady||s.jitter>35||result.unverified)return state;
+    // Samples are residuals after correction. Store the original reference
+    // so successive adjustments never count the same delay twice.
+    const point={center:s.center+result.correction,jitter:s.jitter,count:s.count};
+    const history=[...state.history,point].slice(-15);
+    let value=state.value;
+    if(state.auto&&history.length>=5&&history.reduce((sum,p)=>sum+p.count,0)>=20){
+      const center=median(history.map(p=>p.center));
+      const consistent=history.filter(p=>Math.abs(p.center-center)<=35).length>=history.length*.75;
+      if(consistent&&Math.abs(s.center+result.correction-center)<=35&&Math.abs(center-value)>=5){
+        const step=Math.max(-5,Math.min(5,Math.round(center-value)));
+        value=Math.max(-500,state.base-20,Math.min(500,state.base+20,value+step));
+      }
+    }
+    return {...state,history,value};
+  }
+
   function compare(targets,played,guitar){
     const expected=guitar?groups(targets):targets;
-    const free=new Set(played),errors=new Map(),offsets=[],marks=[];
+    const free=new Set(played),errors=new Map(),onsets=new Map(),marks=[];
     let matched=0,onTime=0,right=0,chords=0;
     // Pair each attack once. Reserve matching pitches before assigning errors
     // so one missing chord tone cannot steal the next finger's note.
@@ -101,9 +158,12 @@ AM.training = (() => {
       if(best){
         matched++;
         const delta=Math.round((best.t-n.t)*1000);
-        offsets.push(delta);
         timely=Math.abs(delta)<=95;
         correct=n.chord||best.p===n.p;
+        if(correct){
+          if(!onsets.has(n.t))onsets.set(n.t,[]);
+          onsets.get(n.t).push(delta);
+        }
         if(n.chord)chords++;
         if(timely)onTime++;
         if(correct)right++;
@@ -118,9 +178,10 @@ AM.training = (() => {
       errors.set(bar,(errors.get(bar)||0)+2);
     }
     const worst=[...errors.keys()].sort((a,b)=>errors.get(b)/totals.get(b)-errors.get(a)/totals.get(a))[0]??0;
+    const sample=timingSample(onsets);
     return {pitch:Math.round(100*right/denominator),timing:Math.round(100*onTime/denominator),
       worst,missed:expected.length-matched,extra:free.size,chords,marks,
-      offset:offsets.length?Math.round(offsets.reduce((a,b)=>a+b,0)/offsets.length):0};
+      sample,offset:sample?.center??(onsets.size?Math.round(median(onsets.values().next().value)):0)};
   }
 
   // Cumulative mean normalized difference (YIN), monophonic range E2–E6.
@@ -167,5 +228,5 @@ AM.training = (() => {
     }
     return hits;
   }
-  return {generated,prepare,compare,pitch,analyze};
+  return {generated,prepare,compare,pitch,analyze,calibrate,median,clickTest,measure};
 })();
