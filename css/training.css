@@ -66,3 +66,4 @@ main:has(.dashboard){width:min(96%,1600px)}
   .sheet header{max-height:46%}
   .volume{flex-basis:100%}
 }
+.login input[name=code]{font:600 24px ui-monospace,monospace;letter-spacing:.25em;text-align:center}

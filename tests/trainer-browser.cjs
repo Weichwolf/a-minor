@@ -54,12 +54,12 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.equal(await page.locator('.login input:not([type=hidden])').count(),1);
     await email.fill('test@example.test');
     await page.click('.login button');
-    await page.waitForSelector('.login[role=status]');
+    await page.waitForSelector('.login input[name=code]');
     const inbox=path.join(root,'outbox');
     const message=fs.readFileSync(path.join(inbox,fs.readdirSync(inbox)[0]),'utf8');
-    const link=message.match(/http:\/\/[^\s]+\/training\/login\/#[\w-]+/)[0];
-    await page.goto(link);
-    assert.equal(new URL(page.url()).hash,'');
+    const code=message.match(/Login-Code: ([0-9]{6})/)[1];
+    const challenge=await page.inputValue('[name=challenge]');
+    await page.fill('[name=code]',code);
     await page.click('.login button');
     await page.waitForSelector('#play:enabled');
     await page.waitForSelector('#rep-scores .score .head');
@@ -117,12 +117,13 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.click('#play');await page.waitForSelector('#next');
     assert.match(await page.innerText('#report'),/100 % Treffer/,await page.innerText('#feedback'));
     await page.click('.account button');await email.waitFor();
-    await page.goto(link);
-    await page.click('.login button');
-    await page.waitForSelector('.login [role=alert]');
+    const replay=await page.request.post(base+'/training/login/',{
+      form:{challenge,code,csrfmiddlewaretoken:await page.inputValue('[name=csrfmiddlewaretoken]')}
+    });
+    assert.equal(replay.status(),400);
     assert.equal(await page.locator('[type=password]').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS public generator, email login, single use, MIDI, resume, targeted generator, audio input, logout');
+    console.log('PASS public generator, email OTP, single use, MIDI, resume, targeted generator, audio input, logout');
   }finally{
     await browser?.close();server?.kill();
     fs.rmSync(root,{recursive:true,force:true});

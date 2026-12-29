@@ -41,8 +41,9 @@ class Attempt(models.Model):
         indexes = [models.Index(fields=['user','role','-id'])]
 
 
-class LoginLink(models.Model):
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    digest = models.CharField(max_length=64, primary_key=True)
+class LoginCode(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
     email = models.EmailField()
-    expires = models.DateTimeField(db_index=True)
+    challenge = models.CharField(max_length=43, unique=True)
+    digest = models.CharField(max_length=64)
+    issued = models.DateTimeField()

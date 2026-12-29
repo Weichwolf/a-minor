@@ -13,37 +13,25 @@
       <path stroke="#fff" stroke-width="2" d="M260 0v145"/>
     </svg></div>
   </div>
-  {% if confirm %}
-    <form method="post" class="panel login" action="/training/login/">{% csrf_token %}
-      <input type="hidden" name="token" id="token">
-      <h2>Dein Login-Link</h2>
-      <button class="primary" disabled>Zum Übungsplan →</button>
-      <noscript>Bitte aktiviere JavaScript, um den Link zu öffnen.</noscript>
-      <a href="/training/">Neuen Link anfordern</a>
+  {% if challenge %}
+    <form method="post" class="panel login" action="{% url 'confirm_login' %}">{% csrf_token %}
+      <input type="hidden" name="challenge" value="{{ challenge }}">
+      <h2>Login-Code eingeben</h2>
+      <small>Wenn deine Adresse freigegeben ist, findest du den Code {% if local_mail %}im lokalen Testpostfach unter <code>/state/outbox</code>{% else %}in deinem E-Mail-Postfach{% endif %}.</small>
+      <label>Sechsstelliger Code
+        <input type="text" name="code" autocomplete="one-time-code" inputmode="numeric"
+               pattern="[0-9]{6}" maxlength="6" placeholder="000000" autofocus required aria-describedby="limit">
+      </label>
+      <small id="limit">5 Minuten gültig · Nur ein Versuch. Nach einer falschen Eingabe brauchst du einen neuen Code.</small>
+      <button class="primary">Zum Übungsplan →</button>
+      <a href="/training/">Neuen Code anfordern</a>
     </form>
-    <script>
-      const token = location.hash.slice(1);
-      history.replaceState(null, '', location.pathname);
-      if (/^[\w-]{43}$/.test(token)) {
-        document.getElementById('token').value = token;
-        document.querySelector('.login button').disabled = false;
-      } else {
-        document.querySelector('.login h2').textContent = 'Link unvollständig';
-      }
-    </script>
-  {% elif sent %}
-    <div class="panel login" role="status">
-      <h2>{% if local_mail %}Lokales Testpostfach prüfen{% else %}Postfach prüfen{% endif %}</h2>
-      <small>Wenn die Adresse freigegeben ist, erhältst du einen Link. Er gilt einmal für 15 Minuten.</small>
-      {% if local_mail %}<small>Öffne die neueste Nachricht unter <code>/state/outbox</code> im Container. Es wird keine externe E-Mail verschickt.</small>{% endif %}
-      <a href="/training/">Andere E-Mail-Adresse verwenden</a>
-    </div>
   {% else %}
     <form method="post" class="panel login" action="/training/">{% csrf_token %}
       {% if error %}<div role="alert">{{ error }}</div>{% endif %}
-      <label>E-Mail-Adresse <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
-      <small>Wir schicken dir einen einmaligen Login-Link per E-Mail.</small>
-      <button class="primary">Login-Link senden →</button>
+      <label>E-Mail-Adresse <input type="email" name="email" value="{{ email }}" autocomplete="email" maxlength="254" required></label>
+      <small>Du kannst einmal pro Minute einen neuen Code anfordern.</small>
+      <button class="primary">Login-Code senden →</button>
     </form>
   {% endif %}
 </section>
