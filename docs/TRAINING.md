@@ -50,7 +50,7 @@ Unter „MIDI-Eingang & Latenz“ oder „Audioeingang & Latenz“ den Eingang w
 
 Der Versatz ist der Median der zeitlichen Abstände zum Klick. Ein positiver Wert bedeutet spät. Der Jitter ist die mediane absolute Abweichung von diesem Median. Mindestens neun passende Einsätze sind nötig. Bei starkem Tempodrift, mehr als drei zusätzlichen Anschlägen oder über 35 ms Jitter verwirft der Trainer die Messung. Auch gleichmäßiges Vorziehen oder Nachspielen beeinflusst den Basiswert. Für Rhythmustraining empfiehlt sich deshalb eine feste, überprüfte Basis.
 
-Die optionale Nachregelung berücksichtigt bis zu 15 stabile Durchgänge mit je mindestens drei korrekten Einsätzen und 80 % Treffern. Akkordtöne zählen zusammen als ein Einsatz. Ab fünf konsistenten Durchgängen mit insgesamt mindestens 20 Einsätzen verschiebt sich die Nulllinie für künftige Versuche um maximal 5 ms pro Durchgang und insgesamt höchstens 20 ms gegenüber der Basis. Ausschalten stellt den Basiswert wieder her. Die Einstellungen und die letzten stabilen Messwerte liegen pro Konto, Instrument und Eingang im Browser. Eine neue Basis leert diese Messreihe.
+Der Browser speichert die feste Korrektur pro Konto, Instrument und Eingang. Du kannst sie manuell ändern, zurücksetzen oder einen neuen Messwert übernehmen. Der Jitter im Trainingsverlauf dient nur als Rückmeldung.
 
 Die Datenbank speichert Aufgabe, Datum, Punktzahl und Fehlerkennzahlen. Rohaudio und eingehende MIDI-Nachrichten bleiben im Browser. Die Auswertung dient dem Selbststudium. Die Bewertungen kommen vom Client. Alle eingerichteten Konten teilen dieselbe Lesebibliothek und haben getrennte Lernstände.
 

@@ -19,44 +19,28 @@
     if(!response.ok)throw Error(response.status===409?'Dein Plan hat sich geändert. Bitte lade die Seite neu.':'Daten nicht verfügbar. Bitte Anmeldung und Bibliothek prüfen.');
     return response.json();
   }
-  // Only aggregate timing information is kept, separately for each input.
-  let profile,profileKey;
+  let baseline,profileKey;
   const namespace=()=>['trainer-timing',$('board').dataset.user,role].join(':');
   const clamp=ms=>Math.max(-500,Math.min(500,Math.round(Number(ms)||0)));
-  function updateProfile(){
-    $('latency').value=profile.base;
-    $('auto-latency').checked=profile.auto;
-    const history=profile.history;
-    const spread=history.length?' · Jitter '+Math.round(E.median(history.map(s=>s.jitter)))+' ms':'';
-    text('calibration','Nulllinie '+profile.value+' ms'+spread+' · '+history.length+' stabile Durchgänge');
-  }
   function selectProfile(device){
     const prefix=namespace();
     if(device)store.setItem(prefix+':last',device);
     const id=device||$('input').value||store.getItem(prefix+':last')||'';
     profileKey=prefix+':device:'+id;
-    const base=clamp(store.getItem('trainer-latency-'+role));
-    profile={base,value:base,auto:false,history:[]};
+    baseline=clamp(store.getItem('trainer-latency-'+role));
+    const first=!store.getItem(prefix+':initialized');
     try{
-      const saved=JSON.parse(store.getItem(profileKey)||(!store.getItem(prefix+':initialized')&&store.getItem(prefix+':device:'))||'null');
-      if(saved&&Array.isArray(saved.history))profile=saved;
+      const saved=JSON.parse(store.getItem(profileKey)??(first?store.getItem(prefix+':device:'):null));
+      // Older profiles also stored a learned offset. Keep only the confirmed base.
+      if(Number.isFinite(saved?.base))baseline=clamp(saved.base);
     }catch{}
-    if(device&&!store.getItem(prefix+':initialized')){
-      store.setItem(profileKey,JSON.stringify(profile));
-      store.setItem(prefix+':initialized','1');
-    }
-    $('apply-latency').hidden=true;
-    text('measurement','');
-    updateProfile();
-  }
-  function persist(next){
-    profile=next;
-    store.setItem(profileKey,JSON.stringify(profile));
-    updateProfile();
+    if(device&&first)store.setItem(prefix+':initialized','1');
+    setBaseline(baseline);
   }
   function setBaseline(ms){
-    const base=clamp(ms);
-    persist({base,value:base,auto:profile.auto,history:[]});
+    baseline=clamp(ms);
+    store.setItem(profileKey,JSON.stringify({base:baseline}));
+    $('latency').value=baseline;
     $('apply-latency').hidden=true;
     text('measurement','');
   }
@@ -328,7 +312,7 @@
           if(t>=(measuring?-.30:-.24)&&t<=length+.24)hits.push({t,p});
         };
       }
-      if(!measuring&&!listen)correction=profile.value/1000;
+      if(!measuring&&!listen)correction=baseline/1000;
       await ready;
       if(ticket!==run)return;
       const finish=error=>{
@@ -384,8 +368,6 @@
     try{
       const response=await api('attempt',{...values,unverified,version:plan.version,day:plan.day,piece:task.piece});
       plan=response.plan;
-      const nextProfile=E.calibrate(profile,{...result,unverified});
-      if(nextProfile!==profile)persist(nextProfile);
       const timing=result.offset>0?'spät':result.offset<0?'früh':'Abweichung';
       text('report',response.score+' % · '+result.pitch+' % Treffer · '+result.timing+' % Timing');
       text('feedback',result.missed+' verpasst · '+result.extra+' zusätzlich · '+Math.abs(result.offset)+' ms '+timing+(sample?' · Jitter '+sample.jitter+' ms':'')+
@@ -404,10 +386,6 @@
   $('input').onchange=()=>selectProfile();
   $('latency').onchange=()=>setBaseline($('latency').value);
   $('measure-latency').onclick=()=>start(false,true);
-  $('auto-latency').onchange=()=>{
-    const auto=$('auto-latency').checked;
-    persist({...profile,auto,value:auto?profile.value:profile.base});
-  };
   $('reset-latency').onclick=()=>setBaseline(0);
   $('master').value=store.getItem('trainer-master')??75;
   $('master').oninput=e=>{AM.soundfont.setMaster(Number(e.target.value)/100);store.setItem('trainer-master',e.target.value);};

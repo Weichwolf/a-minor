@@ -112,25 +112,6 @@ AM.training = (() => {
     return sample;
   }
 
-  function calibrate(state,result){
-    const s=result.sample;
-    if(!s||s.count<3||result.pitch<80||!s.steady||s.jitter>35||result.unverified)return state;
-    // Samples are residuals after correction. Store the original reference
-    // so successive adjustments never count the same delay twice.
-    const point={center:s.center+result.correction,jitter:s.jitter,count:s.count};
-    const history=[...state.history,point].slice(-15);
-    let value=state.value;
-    if(state.auto&&history.length>=5&&history.reduce((sum,p)=>sum+p.count,0)>=20){
-      const center=median(history.map(p=>p.center));
-      const consistent=history.filter(p=>Math.abs(p.center-center)<=35).length>=history.length*.75;
-      if(consistent&&Math.abs(s.center+result.correction-center)<=35&&Math.abs(center-value)>=5){
-        const step=Math.max(-5,Math.min(5,Math.round(center-value)));
-        value=Math.max(-500,state.base-20,Math.min(500,state.base+20,value+step));
-      }
-    }
-    return {...state,history,value};
-  }
-
   function compare(targets,played,guitar){
     const expected=guitar?groups(targets):targets;
     const free=new Set(played),errors=new Map(),onsets=new Map(),marks=[];
@@ -228,5 +209,5 @@ AM.training = (() => {
     }
     return hits;
   }
-  return {generated,prepare,compare,pitch,analyze,calibrate,median,clickTest,measure};
+  return {generated,prepare,compare,pitch,analyze,clickTest,measure};
 })();
