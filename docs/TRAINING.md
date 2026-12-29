@@ -1,6 +1,6 @@
 # Training mit a-minor
 
-Der Generator bleibt unter `/` ohne Konto zugänglich. Unter `/training/` liegen die persönlichen Pläne, die Notenansicht und die Auswertung. GitHub Pages bleibt auf dem bisherigen Stand. Das private Training braucht den Anwendungsserver.
+Der Generator bleibt unter `/` ohne Konto zugänglich. Unter `/training/` liegen die persönlichen Pläne, die Notenansicht und die Auswertung. Caddy leitet beide Bereiche an den Anwendungsserver im Podman-Container weiter.
 
 ## Lokale Entwicklung
 
