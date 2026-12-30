@@ -1,5 +1,5 @@
 // Instrument-specific difficulty profiles for levels 0–5.
-AM.practiceCurriculum = [
+export default [
   {
     "grade": 0,
     "quarterTempo": [

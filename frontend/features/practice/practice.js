@@ -1,13 +1,20 @@
-AM.practice = (() => {
-  const t=k=>AM.i18n.t(k),K='a-minor-practice',C=AM.practiceComposer,instruments=C.instruments;
+import i18n from '../../i18n/i18n.js';
+import Composer from '../../core/generator/composer.js';
+import Generator from '../../core/generator/generator.js';
+import PracticeInfo from '../../components/piece/info.js';
+import PracticePatterns from '../../core/generator/patterns.js';
+import PracticePlayer from './player.js';
+
+import {identifier, link, pieceTitle} from '../../components/piece/links.js';
+
+export default function createPractice(bookmarks, storage, C=Composer) {
+  const t=k=>i18n.t(k),K='a-minor-practice',instruments=C.instruments;
   const labels={guitar:'guitarInstrument',keys:'keyboardInstrument',bass:'bassInstrument',drums:'drums'},title=i=>t(labels[i]),seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-  const validGrade=g=>Number.isInteger(g)&&g>=0&&g<=5,validSeed=AM.practicePatterns.validSeed;
-  const validStyle=s=>C.styles.includes(s),identifier=n=>'0x'+n.toString(16).padStart(8,'0').toUpperCase();
-  const link=(i,g,n,style='rock')=>`#/practice/${i}/${g}/${style}/${identifier(n)}`;
-  const pieceTitle=piece=>t('practicePiece')+' · '+t('style_'+piece.style)+' · '+t('difficulty')+' '+piece.grade+' · '+identifier(piece.seed);
+  const validGrade=g=>Number.isInteger(g)&&g>=0&&g<=5,validSeed=PracticePatterns.validSeed;
+  const validStyle=s=>C.styles.includes(s);
   const selectionKey='a-minor-practice-selection',diversityKey='a-minor-practice-diversity';
-  let diversity={};try{const v=JSON.parse(localStorage.getItem(diversityKey));if(v&&typeof v==='object'&&!Array.isArray(v))diversity=v;}catch{}
-  let selection={};try{const v=JSON.parse(localStorage.getItem(selectionKey));if(v&&typeof v==='object'&&!Array.isArray(v))selection=v;}catch{}
+  let diversity={};try{const v=JSON.parse((storage ?? localStorage).getItem(diversityKey));if(v&&typeof v==='object'&&!Array.isArray(v))diversity=v;}catch{}
+  let selection={};try{const v=JSON.parse((storage ?? localStorage).getItem(selectionKey));if(v&&typeof v==='object'&&!Array.isArray(v))selection=v;}catch{}
   function nextSeed(instrument,grade,style,current){
     if(!instruments.includes(instrument)||!validGrade(grade)||!C.availableStyles(grade).includes(style))throw Error('Invalid practice selection');
     const key=instrument+':'+grade+':'+style,skills=C.profiles[grade].skills[instrument],stored=selection[key];
@@ -21,7 +28,7 @@ AM.practice = (() => {
     for(let attempt=0;attempt<1024;attempt++){
       if(attempt>=256&&best?.count===least)break;
       const trial=(start+Math.imul(attempt,0x9e3779b9))>>>0;
-      const candidate=attempt%8===0?AM.practicePatterns.candidate(trial,instrument,C.profiles[grade],style):trial;
+      const candidate=attempt%8===0?PracticePatterns.candidate(trial,instrument,C.profiles[grade],style):trial;
       if(candidate===current)continue;
       const meta=C.selectionFor(grade,candidate,style),focus=meta.focus[instrument],count=counts[focus],variety=cost(meta);
       if(!best||count<best.count||count===best.count&&variety<best.variety)best={seed:candidate,focus,count,variety,meta};
@@ -35,10 +42,10 @@ AM.practice = (() => {
     counts[best.focus]++;
     const floor=Math.min(...Object.values(counts));
     selection[key]=Object.fromEntries(skills.map(skill=>[skill,counts[skill]-floor]));
-    try{localStorage.setItem(selectionKey,JSON.stringify(selection));localStorage.setItem(diversityKey,JSON.stringify(diversity));}catch{}
+    try{(storage ?? localStorage).setItem(selectionKey,JSON.stringify(selection));(storage ?? localStorage).setItem(diversityKey,JSON.stringify(diversity));}catch{}
     return best.seed;
   }
-  let saved={};try{const v=JSON.parse(localStorage.getItem(K));for(const i of instruments)if(validGrade(v?.[i]?.grade)&&validSeed(v[i].seed))saved[i]={grade:v[i].grade,seed:v[i].seed,style:validStyle(v[i].style)?v[i].style:'rock'};}catch{}
+  let saved={};try{const v=JSON.parse((storage ?? localStorage).getItem(K));for(const i of instruments)if(validGrade(v?.[i]?.grade)&&validSeed(v[i].seed))saved[i]={grade:v[i].grade,seed:v[i].seed,style:validStyle(v[i].style)?v[i].style:'rock'};}catch{}
   function instrumentArt(instrument){
     const art={
       keys:'<rect x="10" y="18" width="140" height="64" rx="5"/><path d="M30 18v64m20 0V18m20 0v64m20 0V18m20 0v64m20 0V18"/><path fill="currentColor" d="M25 18h10v37H25zm20 0h10v37H45zm40 0h10v37H85zm20 0h10v37h-10zm20 0h10v37h-10z"/>',
@@ -63,22 +70,22 @@ AM.practice = (() => {
     const candidate=validStyle(styleText)?styleText:previous?.style??'rock',requested=nText===undefined?gText===undefined?previous?.seed:undefined:Number(nText);
     // An archived score is immutable, including styles formerly available in
     // lower grades. New pieces and ordinary deep links use today's curriculum.
-    const archived=validSeed(requested)?AM.bookmarks.fromURL(link(instrument,grade,requested,candidate)):null;
+    const archived=validSeed(requested)?bookmarks.fromURL(link(instrument,grade,requested,candidate)):null;
     const style=archived?candidate:C.styleForGrade(grade,candidate),n=validSeed(requested)?requested:nextSeed(instrument,grade,style,previous?.seed);
     const url=link(instrument,grade,n,style);history.replaceState(null,'',url);saved[instrument]={grade,seed:n,style};
-    try{localStorage.setItem(K,JSON.stringify(saved));}catch{}
-    const bookmark=AM.bookmarks.fromURL(url),result=bookmark?{piece:bookmark.piece,score:bookmark.piece,bytes:AM.practiceGenerator.encode(bookmark.piece)}:C.generate(grade,n,style);
+    try{(storage ?? localStorage).setItem(K,JSON.stringify(saved));}catch{}
+    const bookmark=bookmarks.fromURL(url),result=bookmark?{piece:bookmark.piece,score:bookmark.piece,bytes:Generator.encode(bookmark.piece)}:C.generate(grade,n,style);
     const {piece,score,bytes}=result;piece.title=pieceTitle(piece);
     const controlsHTML=`<span id="practice-controls"><label>${t('difficulty')} <select id="practice-grade">${Array.from({length:6},(_,i)=>`<option value="${i}"${i===grade?' selected':''}>${t('difficulty')} ${i}</option>`).join('')}</select></label><label>${t('style')} <select id="practice-style">${C.styles.map(s=>{const locked=!C.availableStyles(grade).includes(s);return `<option value="${s}"${s===style?' selected':''}${locked?' disabled':''}>${t('style_'+s)}${locked?' · '+t('styleFromGrade').replace('{grade}',C.styleGrade(s)):''}</option>`;}).join('')}</select></label><button id="practice-new">${t('newPracticePiece')}</button><button id="piece-bookmark" aria-pressed="false">☆ ${t('bookmark')}</button></span>`;
     const partOptions=instruments.map(i=>({id:i,title:title(i),href:link(i,grade,n,style)}));
-    const formText=t('pieceForm').replace('{form}',AM.practiceInfo.form(piece)).replace('{written}',piece.uniqueBars).replace('{played}',piece.bars);
-    return AM.practicePlayer.generated(piece,instrument,score,bytes,{partOptions,formText,infoHTML:AM.practiceInfo.html(piece,instrument),controlsHTML,onReady:target=>{
+    const formText=t('pieceForm').replace('{form}',PracticeInfo.form(piece)).replace('{written}',piece.uniqueBars).replace('{played}',piece.bars);
+    return PracticePlayer.generated(piece,instrument,score,bytes,{partOptions,formText,infoHTML:PracticeInfo.html(piece,instrument),controlsHTML,onReady:target=>{
       if(location.hash!==url)return;
       const change=()=>{const nextGrade=Number(target.querySelector('#practice-grade').value),nextStyle=C.styleForGrade(nextGrade,target.querySelector('#practice-style').value);location.hash=link(instrument,nextGrade,nextSeed(instrument,nextGrade,nextStyle,n),nextStyle);};
       target.querySelector('#practice-grade').onchange=change;target.querySelector('#practice-style').onchange=change;
       target.querySelector('#practice-new').onclick=()=>{const nextStyle=C.styleForGrade(grade,style);location.hash=link(instrument,grade,nextSeed(instrument,grade,nextStyle,n),nextStyle);};
-      AM.bookmarks.bindPiece(target,piece,instrument,url);
+      bookmarks.bindPiece(target,piece,instrument,url);
     }});
   }
   return{page,link,identifier,nextSeed,pieceTitle};
-})();
+}

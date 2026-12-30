@@ -1,6 +1,7 @@
+const newPage=require('../fixtures/page.cjs');
 const assert=require('node:assert/strict');
 module.exports=async(browser,base)=>{
- const context=await browser.newContext(),page=await context.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/\.sf[23]$/.test(r.url()))requests.push(r.url());});
+ const context=await browser.newContext(),page=await newPage(context),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/\.sf[23]$/.test(r.url()))requests.push(r.url());});
  try{
   await page.addInitScript('window.singleNote='+require('../fixtures/practice-fixture.cjs').singleNote.toString());
   await page.goto(base+'/#/practice/keys/0/rock/42');await page.waitForSelector('[data-transport=listen]');assert.equal(requests.length,0,'bank loads only on playback');
@@ -113,7 +114,7 @@ module.exports=async(browser,base)=>{
   await page.evaluate(()=>mixTestSignal.stop());
 
   assert.deepEqual(errors,[]);
-  const stalled=await browser.newPage();
+  const stalled=await newPage(browser);
   try{
     await stalled.goto(base+'/#/practice/keys/1/rock/11');
     await stalled.waitForSelector('#practice-piece[data-ready]');
@@ -129,7 +130,7 @@ module.exports=async(browser,base)=>{
     await stalled.click('[data-transport=listen]');
     await stalled.waitForFunction(()=>AM.soundfont.currentTime>0);
   }finally{await stalled.close();}
-  const failed=await browser.newContext(),retry=await failed.newPage();try{await retry.route('**/*.sf3',r=>r.fulfill({status:503,body:'unavailable'}));await retry.goto(base+'/#/practice/keys/0/rock/42');await retry.waitForSelector('[data-transport=listen]');await retry.locator('[data-transport=listen]').first().click();await retry.waitForFunction(()=>document.querySelector('.rep-status').textContent.includes('nicht geladen'));await retry.unroute('**/*.sf3');await retry.locator('[data-transport=listen]').first().click();await retry.waitForFunction(()=>AM.soundfont.engine?.synth.voiceCount>0);}finally{await failed.close();}
+  const failed=await browser.newContext(),retry=await newPage(failed);try{await retry.route('**/*.sf3',r=>r.fulfill({status:503,body:'unavailable'}));await retry.goto(base+'/#/practice/keys/0/rock/42');await retry.waitForSelector('[data-transport=listen]');await retry.locator('[data-transport=listen]').first().click();await retry.waitForFunction(()=>document.querySelector('.rep-status').textContent.includes('nicht geladen'));await retry.unroute('**/*.sf3');await retry.locator('[data-transport=listen]').first().click();await retry.waitForFunction(()=>AM.soundfont.engine?.synth.voiceCount>0);}finally{await failed.close();}
   console.log('PASS SoundFont lazy loading, cancellation, retry, native audio, full-form loops, single count-in, stop and practice mix');
  }finally{await context.close();}
 };

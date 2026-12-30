@@ -17,7 +17,7 @@ podman exec a-minor-dev python backend/manage.py allow_email name@example.org
 
 ## Development
 
-Browser features use shared components and music engines in `frontend/`. Django manages accounts, the library and progress in `backend/`.
+Use Node.js 20.19 or later. Browser features use shared components and music engines in `frontend/`. Django manages accounts, the library and progress in `backend/`.
 
 ```sh
 python3 -m venv .venv

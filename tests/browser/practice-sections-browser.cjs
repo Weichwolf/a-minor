@@ -1,6 +1,7 @@
+const newPage=require('../fixtures/page.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 module.exports=async(browser,base)=>{
- const context=await browser.newContext({viewport:{width:1920,height:1200}}),page=await context.newPage(),errors=[];
+ const context=await browser.newContext({viewport:{width:1920,height:1200}}),page=await newPage(context),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  try{
   for(const instrument of ['guitar','keys']){
