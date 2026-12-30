@@ -2,9 +2,10 @@
   "name": "a-minor",
   "private": true,
   "scripts": {
-    "test": "node --test tests/*.test.cjs",
-    "test:browser": "node tests/browser.cjs",
-    "test:practice-browser": "node tests/browser.cjs --practice",
+    "test": "node --test tests/*/*.test.cjs",
+    "test:browser": "node tests/browser/browser.cjs",
+    "test:practice-browser": "node tests/browser/browser.cjs --practice",
+    "test:trainer": "node tests/browser/trainer-browser.cjs",
     "vendor:audio": "node scripts/vendor-audio.mjs",
     "vendor:pdf": "node scripts/vendor-pdf.mjs"
   },

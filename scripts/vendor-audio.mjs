@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const clean = text => text.replace(/[ \t]+$/gm,'').trimEnd()+'\n';
-const root = 'assets/vendor';fs.mkdirSync(root,{recursive:true});
+const root = 'frontend/assets/vendor';fs.mkdirSync(root,{recursive:true});
 for (const [pkg,name] of [['spessasynth_lib','spessasynth'],['spessasynth_core','spessasynth-core'],['stb-vorbis','stb-vorbis']]) {
   let code = fs.readFileSync(`node_modules/${pkg}/dist/index.js`,'utf8').replace('from "spessasynth_core"','from "./spessasynth-core.js"').replace('from "stb-vorbis"','from "./stb-vorbis.js"').replace(/\/\/# sourceMappingURL=.*$/gm,'');
   fs.writeFileSync(path.join(root,name+'.js'),clean(code));

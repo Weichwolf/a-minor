@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-const root = 'assets/vendor/pdfmake';
+const root = 'frontend/assets/vendor/pdfmake';
 fs.mkdirSync(root,{recursive:true});
 for (const name of ['pdfmake.min.js']) {
   const code = fs.readFileSync('node_modules/pdfmake/build/'+name,'utf8').replace(/\/\/# sourceMappingURL=.*$/gm,'').trimEnd()+'\n';

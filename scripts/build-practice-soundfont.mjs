@@ -1,10 +1,10 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {BasicSoundBank, SoundBankLoader, SpessaLog} from 'spessasynth_core';
-import {practicePresets} from '../js/practice-mix.mjs';
+import {practicePresets} from '../frontend/core/audio/mixer.mjs';
 
 SpessaLog.setLogLevel(false,false,false);
-const dir = 'assets/soundfont';
+const dir = 'frontend/assets/soundfont';
 const source = readFileSync(dir+'/FluidR3-a-minor.sf2');
 const bank = SoundBankLoader.fromArrayBuffer(source.buffer.slice(source.byteOffset,source.byteOffset+source.length));
 const practice = preset => Object.entries(practicePresets).some(([role,p]) =>
