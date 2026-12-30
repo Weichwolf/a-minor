@@ -26,7 +26,7 @@ const serving = new Promise((resolve,reject)=>{server.on('error',reject);server.
     const context = await browser.newContext(), page = await context.newPage(), errors=[];
     page.on('pageerror',e => errors.push(e.message)); page.on('dialog',() => { throw Error('Unexpected dialog'); });
     await page.addInitScript(() => {
-      const inputs=new Map(['a','b'].map(id=>[id,{id,name:'Keyboard '+id,state:'connected'}]));
+      const inputs=new Map(['a','b'].map(id=>[id,{id,name:'Keyboard '+id,state:'connected',connection:'closed',async open(){this.connection='open';}}]));
       Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({inputs})});
     });
     await page.goto(base); await page.waitForSelector('.tracks');
