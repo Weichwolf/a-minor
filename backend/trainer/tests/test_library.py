@@ -1,0 +1,34 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import mido
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+
+from .. import library
+from ..models import Piece
+
+
+class Import(TestCase):
+    def test_rescan_keeps_state_and_tempo_map(self):
+        with TemporaryDirectory() as tmp, override_settings(EXTRA=Path(tmp),LIBRARY=Path(tmp)/'absent'):
+            file=Path(tmp)/'Test.mid'
+            midi=mido.MidiFile()
+            track=midi.add_track()
+            track.append(mido.Message('note_on',note=60))
+            track.append(mido.MetaMessage('set_tempo',tempo=1000000,time=480))
+            track.append(mido.Message('note_off',note=60,time=480))
+            midi.save(file)
+            file.with_suffix('.json').write_text('{"grade":2,"channels":{"keys":1}}')
+            call_command('scan_music')
+            call_command('scan_music')
+            piece=Piece.objects.get()
+            self.assertEqual(piece.grade,2)
+            self.assertNotIn('guitar',piece.parts)
+            music=library.read(file, piece.parts['keys']['channels'], 'keys')
+            self.assertEqual(music['written'], [dict(time='4/4', key='C', events=[[0,60,2]])])
+            self.assertEqual(music['bars'],[0,3.5])
+            self.assertEqual(music['parts']['keys'][0][3],1.5)
+            file.unlink()
+            call_command('scan_music')
+            self.assertFalse(Piece.objects.get().active)

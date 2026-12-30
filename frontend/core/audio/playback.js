@@ -1,6 +1,4 @@
 import Midi from '../music/midi.js';
-import Soundfont from './soundfont.js';
-
 import {get} from './context.js';
 
 const key='a-minor-playback';
@@ -32,16 +30,4 @@ function master(){
   const old=localStorage.getItem('trainer-master');
   return old===null?1:Math.min(1,Math.max(0,Number(old)/100));
 }
-function bindMaster(input){
-  const label=input.parentElement.querySelector('output');
-  const display=()=>{if(label)label.value=input.value+'%';};
-  input.value=Math.round(master()*100);
-  display();
-  input.oninput=()=>{
-    const value=input.valueAsNumber/100;
-    display();
-    Soundfont.setMaster(value);
-    save({master:value});
-  };
-}
-export default {get,mixSettings,saveMix,master,bindMaster,preferences,save};
+export default {get,mixSettings,saveMix,master,preferences,save};

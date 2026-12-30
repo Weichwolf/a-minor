@@ -6,7 +6,9 @@ Practice in short sections, slow down difficult bars and play the whole piece ag
 
 For the public practice tools, run `python3 -m http.server 8000 --bind 127.0.0.1 --directory frontend` and open [localhost](http://127.0.0.1:8000/).
 
-For the trainer, put personal MIDI files in `local/midi/` and start rootless Podman with a separate state directory and an optional read-only Gigajam library.
+For the trainer, put your MIDI files in `local/midi/`. Use type 0 or 1 files with metrical timing. By default, the first non-drum channel is the practice part for keyboard or guitar. Alongside `song.mid`, add `song.pdf` for sheet music or `song.json` for a custom mapping such as `{"grade": 2, "channels": {"keys": 1, "guitar": 2}}`.
+
+Start with rootless Podman and an optional read-only Gigajam library.
 
 ```sh
 AM_STATE="$HOME/.local/share/a-minor-dev" AM_LIBRARY="$HOME/Music/Gigajam" ./deploy/run-local

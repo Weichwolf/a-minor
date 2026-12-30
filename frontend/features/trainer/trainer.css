@@ -67,6 +67,3 @@ main:has(.dashboard){width:min(96%,1600px)}
 
 #reset-latency{font-size:13px;padding:6px 9px}
 .entry a{display:block}
-.lesson .rep-mixer label{display:grid;grid-template-columns:6em minmax(0,1fr) 4ch;align-items:center;gap:8px;font-size:14px}
-.lesson .rep-mixer input{min-width:0;width:100%;accent-color:var(--green)}
-.lesson .rep-mixer output{text-align:right}

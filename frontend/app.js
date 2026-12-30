@@ -1,3 +1,4 @@
+import {escapeMarkup as esc} from './core/escape.js';
 import Fretboard from './features/fretboard/fretboard.js';
 import i18n from './i18n/i18n.js';
 import InputSetup from './features/setup/setup.js';
@@ -16,7 +17,6 @@ const practice = createPractice(bookmarks);
     return;
   }
   const I = i18n, t = I.t, $ = s => document.querySelector(s);
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const fretView = {root:'E',scale:'aeolian',show:'name',frets:12};
   function stop(){
     InputSetup.stop();

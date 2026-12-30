@@ -65,3 +65,16 @@ export function createMixer(instrument, {arrangement='band', guided=false}={}) {
   }
   return {bind,start,get guide(){return guide;},get arrangement(){return arrangement;}};
 }
+
+export function bindMaster(input){
+  const label=input.parentElement.querySelector('output');
+  const display=()=>{if(label)label.value=input.value+'%';};
+  input.value=Math.round(AudioSettings.master()*100);
+  display();
+  input.oninput=()=>{
+    const value=input.valueAsNumber/100;
+    display();
+    Soundfont.setMaster(value);
+    AudioSettings.save({master:value});
+  };
+}

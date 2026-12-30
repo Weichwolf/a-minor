@@ -1,9 +1,10 @@
+import {escapeMarkup as esc} from '../../core/escape.js';
 import i18n from '../../i18n/i18n.js';
 import Music from '../../core/music/music.js';
 import Notation from '../../core/notation/notation.js';
 import Generator from '../../core/generator/generator.js';
 
-const M=Music,N=Notation,t=k=>i18n.t(k),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const M=Music,N=Notation,t=k=>i18n.t(k);
 const display=s=>s.replace(/#/g,'♯').replace(/b/g,'♭'),strip=s=>s.replace(/-?\d+$/,'');
 const format=(k,v)=>t(k).replace(/\{(\w+)\}/g,(_,n)=>v[n]);
 const form=piece=>{const names=piece.sections.map(s=>s.name);let best;

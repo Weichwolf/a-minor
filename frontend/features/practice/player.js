@@ -1,7 +1,9 @@
+import {instrumentTitle} from '../../i18n/instruments.js';
+import {escapeMarkup as esc} from '../../core/escape.js';
 import {part} from '../../core/performance/sequence.js';
 import {createPlayer} from '../../components/player/player.js';
 import {locate} from '../../components/player/position.js';
-import {createMixer} from '../../components/mixer/mixer.js';
+import {createMixer, bindMaster} from '../../components/mixer/mixer.js';
 import {practiceTake} from './takes.js';
 import AudioSettings from '../../core/audio/playback.js';
 import i18n from '../../i18n/i18n.js';
@@ -13,10 +15,8 @@ import Soundfont from '../../core/audio/soundfont.js';
 
 import {identifier} from '../../components/piece/links.js';
 
-const I=i18n,t=I.t,esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={guitar:'guitarInstrument',keys:'keyboardInstrument',bass:'bassInstrument',drums:'drums'};
-let player,mount=0,controls,transport,stopAll=()=>{},draws=[],current;
-const title=instrument=>t(labels[instrument]);
+const I=i18n,t=I.t;
+let player,mount=0,controls,transport,stopAll=()=>{},current;
 function stop(){player?.stop();if(transport?.isConnected)transport.querySelectorAll('[data-transport]').forEach(b=>{b.textContent=t(b.dataset.transport);delete b.dataset.playing;});if(controls?.isConnected)controls.querySelector('.rep-status').textContent='';}
 function barTimeline(sections,sequence,from,to,rate){
   return sequence.markers.flatMap(({t},marker)=>{
@@ -29,7 +29,7 @@ function barTimeline(sections,sequence,from,to,rate){
   });
 }
 function generated(piece,instrument,score,bytes,options) {
-  const token=++mount;draws=[];current=null;
+  const token=++mount;current=null;
   setTimeout(()=>load(piece,instrument,token,{score,bytes,...options}),0);
   return `<div id="practice-piece" class="practice-piece"><h1>${esc(piece.title)}</h1><p role="status">${t('loadingPiece')}</p></div>`;
 }
@@ -56,7 +56,7 @@ function load(piece,instrument,token,source) {
     current.downloadURL=midiHref;
     const meter=Music.meter(piece.time);
     const heading=`
-      <h1><span>${title(instrument)} · ${t('style_'+piece.style)} · ${t('difficulty')} ${piece.grade}</span>
+      <h1><span>${instrumentTitle(instrument)} · ${t('style_'+piece.style)} · ${t('difficulty')} ${piece.grade}</span>
         <code>${identifier(piece.seed)}</code></h1>
       <p class="lead">${esc(piece.key)} · ${piece.time} · ${writtenBars} ${t('bars')} · ${meter.symbol} = <span id="rep-current-tempo">${piece.tempo}</span> · <span id="rep-duration"></span></p>
       <details><summary>${t('pieceDetails')}</summary>
@@ -89,21 +89,20 @@ function load(piece,instrument,token,source) {
     <div id="rep-scores"></div>
     </div>`;
     controls=target.querySelector('.rep-player');
-    transport=controls.querySelector('.rep-transport');current.panel=target.querySelector('#rep-scores');
+    transport=controls.querySelector('.rep-transport');
     player=createPlayer(target,I.language);
     const transportButtons=[...transport.querySelectorAll('[data-transport]')];
     target.querySelector('#rep-part')?.addEventListener('change',e=>{location.hash=e.target.value;});
     target.querySelector('#rep-pdf')?.addEventListener('click',async event=>{
       const button=event.currentTarget,status=target.querySelector('.rep-status');
       button.disabled=true;button.textContent=t('creatingScore');status.textContent='';
-      try{await ScorePDF.download(target,{title:piece.title,description:title(instrument)+' · '+t('difficulty')+' '+piece.grade+' · '+target.querySelector('.sheet .lead').textContent,form:source.formText,practiceNotes:PracticeInfo.text(piece,instrument),filename:piece.title+' '+title(instrument)+'.pdf'});}
+      try{await ScorePDF.download(target,{title:piece.title,description:instrumentTitle(instrument)+' · '+t('difficulty')+' '+piece.grade+' · '+target.querySelector('.sheet .lead').textContent,form:source.formText,practiceNotes:PracticeInfo.text(piece,instrument),filename:piece.title+' '+instrumentTitle(instrument)+'.pdf'});}
       catch{status.textContent=t('scoreDownloadError');}
       finally{button.disabled=false;button.textContent=t('downloadScore');}
     });
-    AudioSettings.bindMaster(controls.querySelector('#rep-master'));
-    mixer.bind(controls,title,stopAll);
+    bindMaster(controls.querySelector('#rep-master'));
+    mixer.bind(controls,instrumentTitle,stopAll);
     player.load(sections,instrument,piece);
-    draws=[player.resize];
     const selection=controls.querySelector('#rep-section');
     const takeKey=index=>[instrument,piece.style,piece.grade,piece.seed,index].join('/');
     function passage(index,rate,evaluate){
@@ -174,9 +173,9 @@ function load(piece,instrument,token,source) {
     controls.querySelector('#rep-tempo').oninput=updateDuration;
     for(const id of ['rep-evaluate','rep-tempo','rep-loop','rep-count'])controls.querySelector('#'+id).onchange=()=>{stopAll();};
     selection.onchange=()=>{stopAll();restore();};
-    document.title=piece.title+' · '+title(instrument)+' · a-minor';
+    document.title=piece.title+' · '+instrumentTitle(instrument)+' · a-minor';
     target.dataset.ready='true';
     source.onReady(target);
   }catch(error){if(target.isConnected&&token===mount){transport=null;target.innerHTML=`<p role="alert">${t('pieceLoadError')}</p>`;}}
 }
-export default {generated,stop,configure:o=>{stopAll=o.stopAll;},resize:()=>draws.forEach(fn=>fn()),leave:()=>{mount++;draws=[];player=null;transport=null;if(current?.downloadURL)URL.revokeObjectURL(current.downloadURL);current=null;},get current(){return current;}};
+export default {generated,stop,configure:o=>{stopAll=o.stopAll;},resize:()=>player?.resize(),leave:()=>{mount++;player=null;transport=null;if(current?.downloadURL)URL.revokeObjectURL(current.downloadURL);current=null;},get current(){return current;}};

@@ -1,5 +1,5 @@
+import {bindMaster} from '../../components/mixer/mixer.js';
 import {clickTest, measure} from '../../core/input/calibration.js';
-import AudioSettings from '../../core/audio/playback.js';
 import i18n from '../../i18n/i18n.js';
 import InputMonitor from './monitor.js';
 import Devices from '../../core/input/devices.js';
@@ -96,7 +96,7 @@ function midiDisplay(panel,options){
   }};
 }
 function mount(main){
-  AudioSettings.bindMaster(main.querySelector('#setup-master'));
+  bindMaster(main.querySelector('#setup-master'));
   for(const panel of main.querySelectorAll('.input-panels section')){
     const role=panel.dataset.role, $=s=>panel.querySelector(s), select=$('select'), ms=$('input');
     const guitar=role==='guitar';

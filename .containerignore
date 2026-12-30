@@ -8,3 +8,10 @@ frontend/assets/soundfont/*.sf2
 !requirements.txt
 !deploy/
 !deploy/start
+**/[Gg]igajam/**
+**/*.[Mm][Ii][Dd]
+**/*.[Mm][Ii][Dd][Ii]
+**/*.[Gg][Kk][Mm]
+**/*.[Gg][Kk][Pp]
+**/*.[Gg][Gg][Pp]
+**/*.[Pp][Dd][Ff]

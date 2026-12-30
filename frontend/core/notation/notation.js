@@ -1,3 +1,4 @@
+import {escapeMarkup as esc} from '../escape.js';
 import Glyphs from './glyphs.js';
 import Music from '../music/music.js';
 
@@ -13,7 +14,6 @@ const glyph = (name, x, y, cls, scale = 1) => `<path d="${Glyphs[name].d}" trans
 const STEM = 35, STAFF_SPACE = 10;
 const ticks = d => { if (!/^[whqes](?:\.|t)?$/.test(d)) throw Error('Invalid duration'); return DUR[d[0]] * PPQ * (d.endsWith('.') ? 1.5 : d.endsWith('t') ? 2 / 3 : 1); };
 const dur = d => ticks(d) / PPQ;
-const esc = value => String(value).replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const stepOf = (l, o) => M.LETTERS.indexOf(l) + o * 7;
 const pitches = n => Array.isArray(n.p) ? n.p : [n.p];
 const beamGroup = (pos, meter) => {

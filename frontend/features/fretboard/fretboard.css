@@ -1,0 +1,6 @@
+svg.fb{width:100%;height:auto;display:block}.fb .wood{fill:var(--wood)}.fb .fret{stroke:#767e82;stroke-width:1.5}.fb .nut{stroke:#adb6bb;stroke-width:5}
+.fb .string{stroke:#b4bdc2}.fb .string.dim{stroke:#555}.fb .marker{fill:#494f52}.fb .fnum,.fb .open{font-size:11px;fill:var(--mute);text-anchor:middle}
+.fb .dot circle{fill:var(--acc)}.fb .dot.root circle{fill:var(--root)}.fb .dot text{fill:#111;font-size:11px;font-weight:600;text-anchor:middle}.fb .dot.dim circle{fill:#93999b}
+#fretboard-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}
+#fretboard-controls select{display:block;width:100%;margin-top:6px}
+#fretboard-view{overflow-x:auto;padding:14px;background:var(--panel);border-radius:14px}

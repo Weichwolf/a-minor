@@ -1,3 +1,5 @@
+import {instrumentTitle} from '../../i18n/instruments.js';
+import {escapeMarkup as esc} from '../../core/escape.js';
 import i18n from '../../i18n/i18n.js';
 import Music from '../../core/music/music.js';
 import Notation from '../../core/notation/notation.js';
@@ -14,7 +16,7 @@ import {link, pieceTitle} from '../../components/piece/links.js';
 
 export default function createBookmarks(currentPiece, storage) {
   const K='a-minor-bookmarks',schema='a-minor-bookmarks',version=2,M=Music,N=Notation,t=k=>i18n.t(k);
-  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),clone=x=>JSON.parse(JSON.stringify(x));
+  const clone=x=>JSON.parse(JSON.stringify(x));
   const fail=()=>{throw Error('Invalid bookmark file');},string=(s,max)=>typeof s==='string'&&s.length<=max;
   let entries=[],storageInvalid=false;
   function validatePiece(p){
@@ -128,7 +130,7 @@ export default function createBookmarks(currentPiece, storage) {
   const emptyList=()=>`<div class="empty">${t('bookmarksEmpty')}<a href="#/practice">${t('practiceMode')} →</a></div>`;
   function page(){
     const list=all().reverse();setTimeout(mount,0);
-    return `<h1>${t('bookmarks')}</h1><p class="lead">${t('bookmarksLead')}</p><div class="row"><button id="bookmarks-json"${storageInvalid?' disabled':''}>JSON ↓</button><button id="bookmarks-csv"${storageInvalid?' disabled':''}>CSV ↓</button><label class="btn">JSON ↑<input type="file" id="bookmarks-import" accept=".json,application/json" hidden></label></div><p id="bookmarks-status" role="status">${storageInvalid?t('bookmarksStorageError'):''}</p><div id="bookmark-list">${list.length?list.map(e=>`<article class="bookmark-card" data-bookmark="${esc(e.key)}"><div class="row"><a class="bookmark-open" href="${esc(e.url)}"><strong>${esc(e.name||pieceTitle(e.piece))}</strong></a><button class="bookmark-remove" aria-label="${t('delete')}">×</button></div><p class="small">${t({guitar:'guitarInstrument',keys:'keyboardInstrument',bass:'bassInstrument',drums:'drums'}[e.instrument])} · ${t('difficulty')} ${e.piece.grade} · ${t('style_'+(e.piece.style??'legacy'))} · ${esc(e.piece.key)} · ${esc(e.piece.form)} · ${e.piece.bars} ${t('bars')}</p><details><summary>${t('bookmarkEdit')}</summary><form class="bookmark-edit"><label>${t('bookmarkName')}<input name="name" maxlength="120" value="${esc(e.name)}"></label><label>${t('bookmarkNote')}<textarea name="note" maxlength="2000" rows="2">${esc(e.note)}</textarea></label><button>${t('save')}</button></form></details>${e.note?`<p class="bookmark-note">${esc(e.note)}</p>`:''}</article>`).join(''):emptyList()}</div>`;
+    return `<h1>${t('bookmarks')}</h1><p class="lead">${t('bookmarksLead')}</p><div class="row"><button id="bookmarks-json"${storageInvalid?' disabled':''}>JSON ↓</button><button id="bookmarks-csv"${storageInvalid?' disabled':''}>CSV ↓</button><label class="btn">JSON ↑<input type="file" id="bookmarks-import" accept=".json,application/json" hidden></label></div><p id="bookmarks-status" role="status">${storageInvalid?t('bookmarksStorageError'):''}</p><div id="bookmark-list">${list.length?list.map(e=>`<article class="bookmark-card" data-bookmark="${esc(e.key)}"><div class="row"><a class="bookmark-open" href="${esc(e.url)}"><strong>${esc(e.name||pieceTitle(e.piece))}</strong></a><button class="bookmark-remove" aria-label="${t('delete')}">×</button></div><p class="small">${instrumentTitle(e.instrument)} · ${t('difficulty')} ${e.piece.grade} · ${t('style_'+(e.piece.style??'legacy'))} · ${esc(e.piece.key)} · ${esc(e.piece.form)} · ${e.piece.bars} ${t('bars')}</p><details><summary>${t('bookmarkEdit')}</summary><form class="bookmark-edit"><label>${t('bookmarkName')}<input name="name" maxlength="120" value="${esc(e.name)}"></label><label>${t('bookmarkNote')}<textarea name="note" maxlength="2000" rows="2">${esc(e.note)}</textarea></label><button>${t('save')}</button></form></details>${e.note?`<p class="bookmark-note">${esc(e.note)}</p>`:''}</article>`).join(''):emptyList()}</div>`;
   }
   function mount(){
     const list=document.querySelector('#bookmark-list');if(!list)return;const status=document.querySelector('#bookmarks-status');

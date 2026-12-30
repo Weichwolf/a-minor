@@ -214,7 +214,16 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.match(await page.innerText('#analysis output'),/A2 .*Einsatz .*ms/);
     await page.click('#analysis .copy-csv');
     const csv=await page.evaluate(()=>navigator.clipboard.readText());
-    assert.match(csv,/^Takt,Soll,Ist,Einsatz .*\r?\n1,A2,A2,0,0,100,Gespielt,100$/);
+    // The browser and audio clocks can advance between dispatch and capture.
+    // Check the CSV against the exact take sent to Django, including both offsets.
+    const [[onset,pitch,duration]]=attemptData.take;
+    assert.equal(pitch,45);
+    const startMs=Math.round(onset*1000),endMs=Math.round((onset+duration-.5/.7)*1000);
+    assert(Math.abs(startMs)<12&&Math.abs(endMs)<12, csv);
+    assert.deepEqual(csv.split(/\r?\n/),[
+      'Takt,Soll,Ist,Einsatz (ms),Ende (ms),Wertung (%),Status,Gesamt (%)',
+      `1,A2,A2,${startMs},${endMs},100,Gespielt,100`
+    ]);
     assert.match(await page.innerText('#report'),/^100 %/);
     await page.reload();await page.waitForSelector('#play:enabled');
     assert.equal(await page.innerText('#goal'),'1 / 6');
