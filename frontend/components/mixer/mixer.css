@@ -1,0 +1,8 @@
+.rep-mixer{display:grid;grid-template-columns:1fr;gap:3px;margin:6px 0}
+.rep-mixer label{display:grid;grid-template-columns:82px minmax(0,1fr) 5ch;align-items:center;gap:6px;font-size:14px}
+.rep-mixer input{min-width:0;width:100%;height:24px;margin:0;padding:0;accent-color:var(--green)}
+.rep-mixer output{text-align:right;font:12px ui-monospace,monospace}
+.practice-piece .rep-mixer{border-block:1px solid var(--line);padding:10px 0}
+.master-level{display:grid;grid-template-columns:auto 1fr 5ch;align-items:center;gap:10px;font-weight:600}
+.master-level input{width:100%;padding:0;margin:0;accent-color:var(--acc)}
+.master-level output{text-align:right;font-variant-numeric:tabular-nums}

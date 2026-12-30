@@ -1,8 +1,9 @@
+import {instrumentTitle} from '../../i18n/instruments.js';
+import {escapeMarkup as esc} from '../../core/escape.js';
 import {generated} from '../../core/generator/drill.js';
 import {prepare} from '../../core/performance/sequence.js';
 import {createPlayer} from '../../components/player/player.js';
-import {createMixer} from '../../components/mixer/mixer.js';
-import AudioSettings from '../../core/audio/playback.js';
+import {createMixer, bindMaster} from '../../components/mixer/mixer.js';
 import i18n from '../../i18n/i18n.js';
 import Devices from '../../core/input/devices.js';
 import MidiScore from '../../core/notation/midi-score.js';
@@ -13,8 +14,7 @@ import MidiScore from '../../core/notation/midi-score.js';
   Devices.migrate($('board').dataset.user);
   let role=store.getItem('trainer-role')==='guitar'?'guitar':'keys';
   let plan,task,music,segment,mixer,selection=0;
-  let pending=false,busy=false,showPast=false,selected=null;
-  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let pending=false,showPast=false,selected=null;
   const url=path=>'/training/'+role+'/'+path+'/';
   const text=(id,value)=>$(id).textContent=value;
   const label=t=>t.whole?'Ganzes Stück':'Takt '+(t.start+1)+(t.end>t.start+1?'–'+t.end:'');
@@ -30,12 +30,12 @@ import MidiScore from '../../core/notation/midi-score.js';
     return response.json();
   }
   function disable(){
-    const locked=busy||pending;
+    const locked=player.busy||pending;
     for(const node of document.querySelectorAll('#roles button,#queue button,#rows button'))node.disabled=locked;
     for(const id of ['play','listen']){
-      $(id).hidden=busy||!$('result').hidden;$(id).disabled=!music||locked;
+      $(id).hidden=player.busy||!$('result').hidden;$(id).disabled=!music||locked;
     }
-    $('stop').hidden=!busy;
+    $('stop').hidden=!player.busy;
   }
   function dashboard(){
     text('goal',plan.done+' / '+plan.goal);
@@ -95,7 +95,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     })));
   }
   async function choose(t){
-    if(busy||pending)return;
+    if(player.busy||pending)return;
     const ticket=++selection;
     selected=task=t;music=segment=null;
     notice();text('feedback','');$('result').hidden=true;$('sheet').hidden=true;
@@ -103,7 +103,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     text('title',t.title);text('position',label(t));text('tempo',t.speed+' %');
     player.reset();
     mixer=createMixer(role);
-    mixer.bind(document,part=>i18n.t(part==='keys'?'keyboardInstrument':part==='drums'?'drums':part+'Instrument'),stop);
+    mixer.bind(document,instrumentTitle,stop);
     dashboard();
     const last=plan.history.find(a=>a.task.piece===t.piece);
     const weakness=plan.weak==='pitch'?'Tonwechsel':'Einsätze';
@@ -154,12 +154,12 @@ import MidiScore from '../../core/notation/midi-score.js';
     }catch(e){notice('Training konnte nicht geladen werden. Bitte neu anmelden. '+e.message);}
   }
   function stop(){
-    player.stop();busy=false;disable();
+    player.stop();disable();
     text('feedback','');
   }
   async function start(listen){
-    if(busy||pending||!music)return;
-    notice();busy=true;disable();
+    if(player.busy||pending||!music)return;
+    notice();
     const guitar=role==='guitar';
     try{
       const sequence=listen?prepare(music,task,role,true):segment;
@@ -177,9 +177,11 @@ import MidiScore from '../../core/notation/midi-score.js';
         text('feedback',t<0?'Einzählen · '+Math.ceil(-t/pulse):
           (listen?'Anhören':guitar?'Audioeingang':'MIDI · '+count+' Töne')+' · Takt '+(bar.number+1));
       };
-      await player.play({instrument:role,mixer,listen,bars:segment.timeline??timeline(music,task,sequence),
+      const started=player.play({instrument:role,mixer,listen,bars:segment.timeline??timeline(music,task,sequence),
         bytes,delay,length,targets,grid:sequence.grid,role:listen?null:role,
         onEnd:finish,onTick:animate});
+      disable();
+      await started;
     }catch(e){
       stop();
       notice(i18n.t(e.message)||e.message||'Eingang nicht verfügbar.');
@@ -210,10 +212,10 @@ import MidiScore from '../../core/notation/midi-score.js';
     finally{pending=false;disable();}
   }
   $('roles').onclick=e=>{
-    if(!e.target.dataset.role||busy||pending)return;
+    if(!e.target.dataset.role||player.busy||pending)return;
     role=e.target.dataset.role;store.setItem('trainer-role',role);load();
   };
-  AudioSettings.bindMaster($('master'));
+  bindMaster($('master'));
   $('queue').onclick=e=>{
     const el=e.target.closest('[data-queue]');
     if(!el)return;
@@ -230,7 +232,7 @@ import MidiScore from '../../core/notation/midi-score.js';
   $('catalog').onclick=()=>{showPast=false;rows();};
   $('past').onclick=()=>{showPast=true;rows();};
   window.addEventListener('pagehide',stop);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)stop();});
-  window.addEventListener('resize',()=>{if(!busy&&segment)player.resize();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&player.busy)stop();});
+  window.addEventListener('resize',()=>{if(!player.busy&&segment)player.resize();});
   load();
 })();

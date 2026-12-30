@@ -1,3 +1,4 @@
+import {instrumentTitle} from '../../i18n/instruments.js';
 import i18n from '../../i18n/i18n.js';
 import Composer from '../../core/generator/composer.js';
 import Generator from '../../core/generator/generator.js';
@@ -9,7 +10,7 @@ import {identifier, link, pieceTitle} from '../../components/piece/links.js';
 
 export default function createPractice(bookmarks, storage, C=Composer) {
   const t=k=>i18n.t(k),K='a-minor-practice',instruments=C.instruments;
-  const labels={guitar:'guitarInstrument',keys:'keyboardInstrument',bass:'bassInstrument',drums:'drums'},title=i=>t(labels[i]),seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+  const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   const validGrade=g=>Number.isInteger(g)&&g>=0&&g<=5,validSeed=PracticePatterns.validSeed;
   const validStyle=s=>C.styles.includes(s);
   const selectionKey='a-minor-practice-selection',diversityKey='a-minor-practice-diversity';
@@ -60,7 +61,7 @@ export default function createPractice(bookmarks, storage, C=Composer) {
     return `<div class="eyebrow">${t('difficulty')} 0–5 · ${t('styleChoice')}</div>
       <h1>${t('practiceMode')}</h1><p class="lead">${t('practiceLead')}</p>
       <div class="tracks">${instruments.map(i=>`<a class="track" href="#/practice/${i}">
-        <div><h2>${title(i)}</h2><p>${t('practice'+i[0].toUpperCase()+i.slice(1)+'Lead')}</p></div>
+        <div><h2>${instrumentTitle(i)}</h2><p>${t('practice'+i[0].toUpperCase()+i.slice(1)+'Lead')}</p></div>
         ${instrumentArt(i)}</a>`).join('')}</div>`;
   }
   function page(spec=''){
@@ -77,7 +78,7 @@ export default function createPractice(bookmarks, storage, C=Composer) {
     const bookmark=bookmarks.fromURL(url),result=bookmark?{piece:bookmark.piece,score:bookmark.piece,bytes:Generator.encode(bookmark.piece)}:C.generate(grade,n,style);
     const {piece,score,bytes}=result;piece.title=pieceTitle(piece);
     const controlsHTML=`<span id="practice-controls"><label>${t('difficulty')} <select id="practice-grade">${Array.from({length:6},(_,i)=>`<option value="${i}"${i===grade?' selected':''}>${t('difficulty')} ${i}</option>`).join('')}</select></label><label>${t('style')} <select id="practice-style">${C.styles.map(s=>{const locked=!C.availableStyles(grade).includes(s);return `<option value="${s}"${s===style?' selected':''}${locked?' disabled':''}>${t('style_'+s)}${locked?' · '+t('styleFromGrade').replace('{grade}',C.styleGrade(s)):''}</option>`;}).join('')}</select></label><button id="practice-new">${t('newPracticePiece')}</button><button id="piece-bookmark" aria-pressed="false">☆ ${t('bookmark')}</button></span>`;
-    const partOptions=instruments.map(i=>({id:i,title:title(i),href:link(i,grade,n,style)}));
+    const partOptions=instruments.map(i=>({id:i,title:instrumentTitle(i),href:link(i,grade,n,style)}));
     const formText=t('pieceForm').replace('{form}',PracticeInfo.form(piece)).replace('{written}',piece.uniqueBars).replace('{played}',piece.bars);
     return PracticePlayer.generated(piece,instrument,score,bytes,{partOptions,formText,infoHTML:PracticeInfo.html(piece,instrument),controlsHTML,onReady:target=>{
       if(location.hash!==url)return;
