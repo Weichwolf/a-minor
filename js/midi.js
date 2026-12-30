@@ -70,21 +70,24 @@ AM.midi = (() => {
     }
     return {events,duration:time+(endTick-tick)/ppq*us/1000000,markers,meters,ppq,endTick,format};
   }
-  function notes(events,duration,{instrument='theory',program} = {}) {
-    const guitar=instrument==='guitar', percussion=instrument==='drums', bass=instrument==='bass', channels=guitar?[6,0,1]:percussion?[9,9,9]:bass?[5,5,5]:[3,3,3], used=new Set(), out=[{tick:0,data:tempo(60),order:-5}];
-    for(const n of events) {
-      if(!Number.isInteger(n.midi)||n.midi<0||n.midi>127||!Number.isInteger(n.velocity)||n.velocity<1||n.velocity>127||!Number.isFinite(n.t)||n.t<0||!Number.isFinite(n.dur)||n.dur<=0||n.t+n.dur>duration+1e-6)throw Error('Invalid preview note');
-      const ch=channels[n.voice??0]??channels[0], on=Math.round(n.t*480), off=Math.round((n.t+n.dur)*480);used.add(ch);
-      out.push({tick:on,data:[144|ch,n.midi,n.velocity],order:1},{tick:off,data:[128|ch,n.midi,0],order:-1});
-      if(n.bend) {
-        if(!Number.isFinite(n.bend)||Math.abs(n.bend)>12)throw Error('Invalid bend');
-        out.push({tick:on,data:[176|ch,101,0],order:-4},{tick:on,data:[176|ch,100,0],order:-4},{tick:on,data:[176|ch,6,12],order:-4});
-        for(let i=0;i<=16;i++){const v=Math.max(0,Math.min(16383,Math.round(8192+n.bend/12*8191*i/16)));out.push({tick:on+Math.round((off-on)*.55*i/16),data:[224|ch,v&127,v>>7]});}
-        out.push({tick:off,data:[224|ch,0,64]});
-      }
+  const practiceCountChannel=15;
+  function clicks(events,count,pulse,channel=practiceCountChannel,offset=0){
+    for(let i=0;i<count;i++){
+      const tick=Math.round((offset+i*pulse)*480);
+      events.push({tick,data:[144|channel,37,i===0?95:65]},{tick:tick+24,data:[128|channel,37,0]});
     }
-    for(const ch of used)out.unshift({tick:0,data:[192|ch,program??(guitar?27:bass?33:0)],order:-5});
-    return encode(out,Math.round(duration*480));
+  }
+  const defaults={keys:0,guitar:27,bass:33,drums:0};
+  const bandProgram=(role,program)=>role==='guitar'?defaults.guitar:program??defaults[role];
+  function bandSetup(events,programs={}){
+    const volumes={guitar:84,keys:82,bass:88,drums:80};
+    for(const [role,ch] of Object.entries(channels)){
+      const program=bandProgram(role,programs[role]);
+      for(const [controller,value,order] of [[121,0,-9],[0,0,-8],[32,0,-8],[7,volumes[role],-6]])
+        events.push({tick:0,data:[176|ch,controller,value],order});
+      events.push({tick:0,data:[192|ch,program],order:-7});
+    }
+    events.push({tick:0,data:[176|channels.guitar,91,24],order:-6});
   }
   function excerpt(sequence,{from=0,to=sequence.duration,countIn=0,pulse=1,countInChannel=9,channels:included,muteChannels=[]}={}) {
     if(!Number.isFinite(from)||!Number.isFinite(to)||from<0||to<=from||to>sequence.duration+1e-6||!Number.isInteger(countIn)||countIn<0||countIn>12||!Number.isFinite(pulse)||pulse<=0)throw Error('Invalid MIDI excerpt');
@@ -103,10 +106,10 @@ AM.midi = (() => {
     for(const data of state.values())out.push({tick:Math.round(delay*480),data,order:-5});
     for(const notes of held.values())for(const data of notes)out.push({tick:Math.round(delay*480),data,order:2});
     for(const e of channelEvents)if(e.t>=from&&e.t<to)out.push({tick:Math.round((e.t-from+delay)*480),data:e.data});
-    for(let i=0;i<countIn;i++){const tick=Math.round(i*pulse*480);out.push({tick,data:[144|countInChannel,37,i===0?95:65]},{tick:tick+24,data:[128|countInChannel,37,0]});}
+    clicks(out,countIn,pulse,countInChannel);
     const end=Math.round((to-from+delay)*480);
     for(const ch of new Set([...channelEvents.map(e=>e.data[0]&15),...(countIn?[countInChannel]:[])]))out.push({tick:end,data:[176|ch,64,0],order:3},{tick:end,data:[176|ch,123,0],order:4});
     return encode(out,end);
   }
-  return {channels,encode,decode,meta,text,tempo,notes,excerpt};
+  return {channels,practiceCountChannel,bandProgram,bandSetup,clicks,encode,decode,meta,text,tempo,excerpt};
 })();

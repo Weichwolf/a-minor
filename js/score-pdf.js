@@ -30,7 +30,7 @@ AM.scorePDF = (() => {
     copy.setAttribute('height',svg.viewBox.baseVal.height);
     return new XMLSerializer().serializeToString(copy);
   }
-  async function download(target,{title,description,form,theory='',filename}) {
+  async function download(target,{title,description,form,practiceNotes='',filename}) {
     const sections = [...target.querySelectorAll('.rep-section')].map(el => [...el.querySelectorAll('svg.score')].map(svg => {
       const {width,height} = svg.viewBox.baseVal;
       return {svg:notation(svg),aspect:width/height};
@@ -50,7 +50,7 @@ AM.scorePDF = (() => {
       content:[
         {text:title,fontSize:16,bold:true,link:url,margin:[0,0,0,6]},
         {text:description,color:'#555555',margin:[0,0,0,6]},
-        {text:theory,fontSize:9,margin:[0,0,0,8]},
+        {text:practiceNotes,fontSize:9,margin:[0,0,0,8]},
         {text:form,fontSize:9,color:'#555555',margin:[0,0,0,12]},
         ...sections.map(rows => ({unbreakable:true,
           stack:rows.map(row=>({svg:row.svg,width,margin:[0,0,0,2]})),

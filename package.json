@@ -5,8 +5,6 @@
     "test": "node --test tests/*.test.cjs",
     "test:browser": "node tests/browser.cjs",
     "test:practice-browser": "node tests/browser.cjs --practice",
-    "build:repertoire": "node scripts/build-repertoire.mjs",
-    "build:scores": "node scripts/build-scores.mjs",
     "vendor:audio": "node scripts/vendor-audio.mjs",
     "vendor:pdf": "node scripts/vendor-pdf.mjs"
   },

@@ -26,7 +26,7 @@ def lesson(piece, role, state):
     start = 0 if whole else sections[index]
     return dict(piece=piece.pk, title=piece.title, grade=piece.grade, source=piece.collection,
                 start=start, end=part['bars'] if whole else min(start+4, part['bars']),
-                whole=whole, speed=state.tempo if state else 70, pdf=bool(part['pdf']),
+                best=state.best_score if state else None, whole=whole, speed=state.tempo if state else 70, pdf=bool(part['pdf']),
                 passes=state.passes if state else 0, section=index, total=len(sections),
                 due=state.due.isoformat() if state and state.due else None)
 
@@ -34,9 +34,9 @@ def lesson(piece, role, state):
 def plan(user, role):
     today = timezone.localdate()
     history = Attempt.objects.filter(user=user, role=role)
-    recent = list(history[:12])
+    recent = list(history.defer('take')[:12])
     done = history.filter(created__date=today).count()
-    states = {s.piece_id: s for s in Progress.objects.filter(user=user, role=role)}
+    states = {s.piece_id: s for s in Progress.objects.defer('best_file').filter(user=user, role=role)}
     pieces = [p for p in Piece.objects.filter(active=True) if role in p.parts]
     averages = {key: round(sum(a.result[key] for a in recent[:5])/min(len(recent),5))
                 if recent else None for key in ('pitch','timing')}
@@ -67,7 +67,7 @@ def plan(user, role):
                  skill=SKILLS[role][grade][int(focus=='timing')], focus=focus, start=0, end=4,
                  speed=max(55, min(90, base['speed'] if base else 80)), whole=False,
                  seed=(today.toordinal()*31337 + user.pk*101 + (last.pk if last else 0)*7411) % (2**32))
-    # One transfer task after a difficult attempt or two repertoire attempts.
+    # One transfer task after a difficult attempt or two library attempts.
     transfer = (last and last.piece_id and (last.score < 70 or
                 (len(recent)>1 and recent[1].piece_id and done%3==2)))
     queue = targets[:2]
@@ -87,9 +87,7 @@ def plan(user, role):
 
 
 def record(user, role, task, result):
-    score = round((result['pitch'] + result['timing']) / 2)
-    if result['unverified']:
-        score = min(79, score)
+    score = result.get('grade', round((result['pitch'] + result['timing']) / 2))
     attempt = Attempt.objects.create(user=user, role=role, piece_id=task['piece'],
                                      task=task, result=result, score=score)
     if not task['piece']:

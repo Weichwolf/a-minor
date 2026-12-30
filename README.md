@@ -1,46 +1,35 @@
 # a-minor
 
-Learn to read music and understand what you play. The public bilingual generator for **electric guitar, keyboard, bass and drums** works without an account. The private trainer uses Django and SQLite.
+[Praxis](https://a-minor.ch/) erzeugt Stücke für Gitarre, Keyboard, Bass und Schlagzeug. Bookmarks, Geräteeinstellungen und Bestläufe der freien Praxis bleiben im Browser. Der [Trainer](https://a-minor.ch/training/) speichert Lernstand und Bestläufe pro Konto in SQLite. Rohaudio bleibt im Browser.
 
-**[Open a-minor.ch](https://a-minor.ch)**
+## Lokal starten
 
-## Private training
+Für die öffentliche App genügt `python3 -m http.server 8000 --bind 127.0.0.1`. Unter [localhost](http://127.0.0.1:8000/) funktionieren Mikrofon und Web MIDI in unterstützten Browsern.
 
-Run `./deploy/run-local` with rootless Podman, approve your email address with `podman exec a-minor-dev python manage.py allow_email name@example.org`, then request a [six-digit login code](http://localhost:8080/training/). Local messages go to `~/.local/share/a-minor/outbox`. The German trainer uses your privately mounted Gigajam library and focused generator exercises. It tracks keyboard MIDI and guitar audio attempts separately. See [setup, course design, input calibration and MIDI import](docs/TRAINING.md).
-
-## Public features
-
-- **Practice:** reproducible pieces for Levels 0–5, with gradually expanding keys, scales and styles. Rock and Doom start at Level 0, Blues at 1, Gothic and Baroque at 2, Lounge at 3, and Progressive at 4. Each piece includes four written parts, contrasting sections, a short explanation of its harmony and intervals, and band or solo playback. The score follows playback through repeats and section loops. Master adjusts the entire mix, including the count-in, and remembers the level across pieces.
-- **Theory:** a reading companion for desktop and mobile, with 34 chapters, five appendices and 250 original notation examples. No assignments or progress tracking.
-- **Fretboard:** explore notes, scales and intervals in all-fourths guitar tuning, including minor/major pentatonic and blues scales.
-- **MIDI:** internal audio or external devices, with saved routing and mixer settings.
-- **Bookmarks:** save complete scores, add notes, and export JSON backups or CSV summaries. JSON import restores saved pieces.
-
-Guitar uses P4 tuning (E2 A2 D3 G3 C4 F4), with power chords, riffs, melodies and single-note arpeggios. Keyboard parts fit 49 keys (C2–C6); bass uses standard E1 A1 D2 G2 tuning. Drum parts use General MIDI percussion.
-
-Each style has five original motif families, with occasional melodic and arrangement variations that follow the level limits. Target playing durations for Levels 0–5 are about **0:45, 1:05, 1:30, 2:00, 2:35 and 3:15**, within roughly 10%. Tempo, metre and all written returns count toward duration; changing playback tempo updates the displayed time. Tempos, grooves and fills follow both style and level.
-
-Download complete MIDI files or a **single-page PDF directly**, without a print dialog. Bookmarks and preferences stay in browser storage; export JSON before clearing site data or changing browsers.
-
-## Run only the static generator locally
+Für den Trainer mit rootless Podman eine eigene lokale Bibliothek und ein separates Datenverzeichnis verwenden.
 
 ```sh
-python3 -m http.server 8000 --bind 127.0.0.1
+AM_LIBRARY="$HOME/Music/Gigajam" AM_STATE="$HOME/.local/share/a-minor-dev" ./deploy/run-local
+podman exec a-minor-dev python manage.py allow_email name@example.org
 ```
 
-Open <http://localhost:8000>. Web MIDI requires a compatible browser and HTTPS or localhost. Fonts, audio, SoundFont and PDF libraries are served locally.
+Der [lokale Login](http://localhost:8080/training/) schreibt Codes nach `$AM_STATE/outbox`. Zusätzliche MIDI-Dateien kommen nach `local/midi/` oder `$AM_EXTRA`. Nach Änderungen `podman exec a-minor-dev python manage.py scan_music` ausführen. Für Backups die Datenbank `practice.sqlite3` und den Django-Schlüssel `secret` im Datenverzeichnis sichern.
 
-## Development
+## Tests
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
 npm ci
 npm test
+python manage.py test trainer
 npm run test:browser
-npm run test:practice-browser
+node tests/trainer-browser.cjs
 ```
 
-Tests require Node.js, Python 3 and Chromium (`/usr/bin/chromium`, or set `CHROMIUM_PATH`). They cover generation, musical and instrument constraints, MIDI, persistence, bilingual layouts and PDF downloads.
+Die Browsertests verwenden Chromium unter `/usr/bin/chromium` oder `$CHROMIUM_PATH`. Der Trainer-Test arbeitet mit einer temporären Datenbank und simulierten Eingängen.
 
-Design and review notes: [key, scale and style progression](docs/PRACTICE_PROGRESSION.md), [pedagogy](docs/PRACTICE_DIDACTICS.md), [difficulty levels](docs/PRACTICE_LEVELS.md), [musical review](docs/MUSICAL_REVIEW.md). The generator uses original musical patterns; reference scores and recordings are not included.
+## Quellen und Lizenzen
 
-Third-party credits and licenses: [SoundFont](assets/soundfont/README.md), [audio engine](assets/vendor/README.md), [PDF engine and fonts](assets/vendor/pdfmake/README.md).
+[SoundFont](assets/soundfont/README.md) · [Audio-Engine](assets/vendor/README.md) · [PDF und Schriften](assets/vendor/pdfmake/README.md) · [Bravura](assets/glyphs/OFL.txt)

@@ -52,4 +52,4 @@ MIDDLEWARE = [
 TEMPLATES = [{'BACKEND': 'django.template.backends.django.DjangoTemplates', 'APP_DIRS': True,
               'OPTIONS': {'context_processors': ['django.contrib.auth.context_processors.auth']}}]
 LOGIN_URL = '/training/'
-DATA_UPLOAD_MAX_MEMORY_SIZE = 32768
+DATA_UPLOAD_MAX_MEMORY_SIZE = 512 * 1024

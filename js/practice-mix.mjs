@@ -33,7 +33,7 @@ function compensatedCompressor(context, destination, {threshold, ratio, attack, 
   const makeupDb = -.6 * threshold * (1 - 1 / ratio);
   const trim = new GainNode(context, {gain: toGain(-makeupDb)});
   node.connect(trim).connect(destination);
-  return {node, output:trim};
+  return node;
 }
 
 function roomImpulse(context) {
@@ -64,7 +64,7 @@ export function createPracticeMix(context, destination, drumGain) {
   const sum = new GainNode(context, {gain: .6});
   const outputLevel = new GainNode(context);
   outputLevel.connect(destination);
-  const {node:masterCompressor, output:masterOutput} = compensatedCompressor(context, outputLevel, {
+  const masterCompressor = compensatedCompressor(context, outputLevel, {
     threshold: -25, ratio: 1.5, attack: .015, release: .15
   });
   sum.connect(masterCompressor);
@@ -82,7 +82,7 @@ export function createPracticeMix(context, destination, drumGain) {
       ? {type: 'highpass', frequency: preset.highpass, Q: butterworthQ}
       : {type: 'lowshelf', frequency: 140, gain: preset.shelf});
     const output = new GainNode(context);
-    const {node:dynamics} = compensatedCompressor(context, output, preset);
+    const dynamics = compensatedCompressor(context, output, preset);
     input.connect(dynamics);
     output.connect(sum);
     if (Number.isFinite(preset.send)) {
@@ -105,5 +105,5 @@ export function createPracticeMix(context, destination, drumGain) {
     room = new ConvolverNode(context, {buffer: impulse, disableNormalization: true});
     roomInput.connect(room).connect(roomHighpass);
   }
-  return {strips, countIn, sum, masterCompressor, masterOutput, setArrangement};
+  return {strips, countIn, sum, masterCompressor, outputLevel, setArrangement};
 }
