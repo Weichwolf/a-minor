@@ -1,6 +1,6 @@
 AM.soundfont = (() => {
   let loading, engine, generation=0, masterLevel=1;
-  const practiceCountChannel=15;
+  const {practiceCountChannel}=AM.midi;
   const roles=Object.fromEntries(Object.entries(AM.midi.channels).map(([role,ch])=>[ch,role]));
   // Web Audio startup and worklet messages can also stall after the download.
   async function bounded(task,ms=30000){
@@ -39,16 +39,19 @@ AM.soundfont = (() => {
       await synth.soundBankManager.addSoundBank(data,'fluid');
       await synth.isReady;
       signal.throwIfAborted();
-      const gain=new GainNode(context,{gain:0}), previewMix=new GainNode(context,{gain:.6});
+      const gain=new GainNode(context,{gain:0});
       const limiter=mixGraph.createPeakCompressor(context);
       const peakCeiling=mixGraph.createPeakCeiling(context);
       const master=context.createGain();
-      synth.connect(previewMix).connect(gain).connect(limiter).connect(peakCeiling).connect(master).connect(context.destination);
+      gain.connect(limiter).connect(peakCeiling).connect(master).connect(context.destination);
       const sequencer=new lib.Sequencer(synth,{skipToFirstNoteOn:false});
       sequencer.eventHandler.timeDelay=0;
       const drumGain=10**(balance.drumBusDb/20);
-      return {practicePresets:mixGraph.practicePresets,context,synth,gain,master,previewMix,limiter,peakCeiling,createPracticeMix:mixGraph.createPracticeMix,
-        practiceMixEnabled:false,sequencer,MIDI:core.BasicMIDI,drumGain};
+      const practice=mixGraph.createPracticeMix(context,gain,drumGain);
+      for(const [role,ch] of Object.entries(AM.midi.channels))synth.connectChannel(practice.strips[role].input,ch);
+      synth.connectChannel(practice.countIn,practiceCountChannel);
+      return {practicePresets:mixGraph.practicePresets,context,synth,gain,master,practice,limiter,peakCeiling,
+        sequencer,MIDI:core.BasicMIDI,drumGain};
     }).then(value=>engine=value).catch(error=>{loading=null;throw error;});
     return loading;
   }
@@ -58,7 +61,7 @@ AM.soundfont = (() => {
     for(let ch=0;ch<16;ch++) {
       const level=levels[ch]??1;
       if(!Number.isFinite(level)||level<0||level>1)throw Error('Invalid mix');
-      const strip=engine.practiceMixEnabled&&engine.practice.strips[roles[ch]];
+      const strip=engine.practice.strips[roles[ch]];
       if(strip){
         const fader=strip.output.gain;
         fader.cancelScheduledValues(now);
@@ -69,34 +72,6 @@ AM.soundfont = (() => {
       engine.synth.midiChannels[ch].setSystemParameter('gain',synthGain*(ch===9?engine.drumGain:1));
       engine.synth.midiChannels[ch].setSystemParameter('isMuted',synthGain===0);
     }
-  }
-  function setPracticeMix(e, arrangement) {
-    const enabled=arrangement==='band'||arrangement==='solo';
-    const {synth,previewMix}=e;
-    if(enabled){
-      if(!e.practice){
-        const output=e.context.createGain();
-        e.practice={...e.createPracticeMix(e.context,output,e.drumGain),output};
-      }
-      e.practice.setArrangement(arrangement);
-      // A sequencer load can reset MIDI channel state.
-      synth.midiChannels[practiceCountChannel].setDrums(true);
-    }
-    if(enabled===e.practiceMixEnabled)return;
-    const {strips,countIn,output}=e.practice;
-    if(enabled){
-      synth.disconnect(previewMix);
-      output.connect(e.gain);
-      for(const [role,ch] of Object.entries(AM.midi.channels))synth.connectChannel(strips[role].input,ch);
-      synth.connectChannel(countIn,practiceCountChannel);
-    }else{
-      output.disconnect(e.gain);
-      for(const [role,ch] of Object.entries(AM.midi.channels))synth.disconnectChannel(strips[role].input,ch);
-      synth.disconnectChannel(countIn,practiceCountChannel);
-      synth.midiChannels[practiceCountChannel].setDrums(false);
-      synth.connect(previewMix);
-    }
-    e.practiceMixEnabled=enabled;
   }
   function setMaster(level) {
     if(!Number.isFinite(level)||level<0||level>1)throw Error('Invalid master volume');
@@ -111,7 +86,7 @@ AM.soundfont = (() => {
     const now=engine.context.currentTime,p=engine.gain.gain;
     p.cancelScheduledValues(now);p.setValueAtTime(p.value,now);p.linearRampToValueAtTime(0,now+.03);
   }
-  async function play(bytes,{loop=false,loopStart=0,rate=1,levels={},master=1,practiceMix,onEnd=()=>{}}={}) {
+  async function play(bytes,{loop=false,loopStart=0,rate=1,levels={},master=1,practiceMix='band',onEnd=()=>{}}={}) {
     if(!Number.isFinite(rate)||rate<=0||rate>8)throw Error('Invalid playback rate');
     stop();setMaster(master);const run=generation,e=await ready();if(run!==generation)return;
     const decoded=AM.midi.decode(bytes);
@@ -138,7 +113,9 @@ AM.soundfont = (() => {
     if(!loaded||run!==generation)return;
     e.master.gain.cancelScheduledValues(e.context.currentTime);
     e.master.gain.setValueAtTime(masterLevel,e.context.currentTime);
-    setPracticeMix(e,practiceMix);
+    e.practice.setArrangement(practiceMix);
+    // Loading a song can reset the dedicated count-in channel.
+    e.synth.midiChannels[practiceCountChannel].setDrums(true);
     mix(levels,false);e.sequencer.skipToFirstNoteOn=false;e.sequencer.loopCount=loop?Infinity:0;e.sequencer.playbackRate=rate;
     e.sequencer.eventHandler.addEvent('songEnded','finish',()=>{if(run===generation)onEnd();});
     e.sequencer.eventHandler.addEvent('midiError','play',error=>{if(run===generation){stop();onEnd(Error(String(error)));}});

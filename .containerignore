@@ -11,10 +11,6 @@ assets/soundfont/*.sf2
 !css/**
 !locales/
 !locales/**
-!data/
-!data/**
-!repertoire/
-!repertoire/**
 !requirements.txt
 !index.html
 !manage.py

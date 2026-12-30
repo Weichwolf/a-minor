@@ -66,6 +66,86 @@ AM.notation = (() => {
     return {x, bars, total, end:cur};
   }
 
+  function clefSymbol(clef,instrument,top){
+    if(instrument==='drums')return `<g class="clef percussion-clef"><rect x="18" y="${top+10}" width="5" height="20"/><rect x="28" y="${top+10}" width="5" height="20"/></g>`;
+    const symbol=clef==='treble'&&instrument==='guitar'?'gClef8vb':CLEF[clef].glyph;
+    return glyph(symbol,12,top+CLEF[clef].line*STAFF_SPACE,'clef')+
+      (instrument==='bass'?`<text x="24" y="${top+55}" class="clef-octave">8</text>`:'');
+  }
+  const octaveShift=instrument=>['guitar','bass'].includes(instrument)?7:0;
+  const head=(x,y,type)=>`<ellipse cx="${x}" cy="${y}" rx="5.5" ry="4" transform="rotate(-20 ${x} ${y})" class="head${type?' '+type:''}"/>`;
+  function ledgers(x,lo,hi,REF,yOf){
+    let o='';
+    for (let s = REF - 2; s >= lo; s -= 2) o += `<line x1="${x - 9}" y1="${yOf(s)}" x2="${x + 9}" y2="${yOf(s)}" class="ledger"/>`;
+    for (let s = REF + 10; s <= hi; s += 2) o += `<line x1="${x - 9}" y1="${yOf(s)}" x2="${x + 9}" y2="${yOf(s)}" class="ledger"/>`;
+    return o;
+  }
+  // A proportional time axis keeps the performed timing intact, even across
+  // barlines. Both tracks share clefs, bar widths and pitch coordinates.
+  function comparison(bars,marks,instrument,labels){
+    const systems=[];
+    const treble=stepOf(...CLEF.treble.ref);
+    const step=p=>{
+      if(instrument==='drums')return treble+(drumSteps[p]??5);
+      const {letter,octave}=M.parse(M.name(p));
+      return stepOf(letter,octave)+octaveShift(instrument);
+    };
+    const tracks=['expected','hit'].map(key=>marks.flatMap((m,index)=>{
+      const n=m[key];
+      return n?[{...n,index,step:step(n.p)}]:[];
+    }));
+    const width=896,left=64,span=(width-left-12)/4;
+    for(let i=0;i<bars.length;i+=4){
+      const row=bars.slice(i,i+4),start=row[0].start,end=row.at(-1).end,right=left+span*row.length;
+      const x=t=>{
+        if(t<=start)return left;
+        if(t>=end)return right;
+        const j=row.findLastIndex(b=>b.start<=t),b=row[j];
+        return left+span*(j+(t-b.start)/(b.end-b.start));
+      };
+      const notes=tracks.map(track=>track.filter(n=>(!i||n.t+n.d>start)&&(i+4>=bars.length||n.t<end)));
+      const all=notes.flat();
+      const lower=instrument==='bass'||instrument==='keys'&&all.some(n=>n.p<60);
+      const split=lower&&instrument==='keys'&&all.some(n=>n.p>=60);
+      const clefs=split?['treble','bass']:[lower?'bass':'treble'];
+      const ref=lower&&!split?stepOf(...CLEF.bass.ref):treble;
+      const y=n=>(ref+8-n.step)*STAFF_SPACE/2;
+      const top=41-Math.min(0,...all.map(y));
+      const height=top+Math.max(split?100:40,...all.map(y))+24;
+      let svg='';
+      row.forEach((b,j)=>{
+        svg+=`<text class="measure" x="${left+span*j}" y="15">${labels.bar} ${b.number+1}</text>`;
+      });
+      notes.forEach((track,k)=>{
+        const base=top+k*height;
+        svg+=`<g class="${k?'played':'target'}"><text class="track-label" x="8" y="${k*height+15}">${labels.tracks[k]}</text>`;
+        clefs.forEach((clef,c)=>{
+          const at=base+c*60;
+          svg+=clefSymbol(clef,instrument,at);
+          for(let l=0;l<5;l++)svg+=`<line class="staff" x1="5" x2="${right}" y1="${at+l*10}" y2="${at+l*10}"/>`;
+          for(let j=0;j<=row.length;j++)svg+=`<line class="bar" x1="${left+j*span}" x2="${left+j*span}" y1="${at}" y2="${at+40}"/>`;
+        });
+        for(const n of track){
+          const m=marks[n.index],cy=base+y(n),cx=x(n.t),stop=x(n.t+n.d);
+          const tone=score=>!k?(m.hit?'reference':'missing'):!m.expected?'extra':
+            score>=90?'good':score>=70?'near':'off';
+          const title=labels.describe(n.index);
+          svg+=`<g class="analysis-note" data-mark="${n.index}" tabindex="0" role="button" aria-label="${esc(title)}"><title>${esc(title)}</title>`;
+          if(!i||n.t>=start){
+            const reference=split&&n.p<60?stepOf(...CLEF.bass.ref):ref;
+            svg+=ledgers(cx,n.step,n.step,reference,s=>base+(ref+8-s)*STAFF_SPACE/2);
+            if(instrument!=='drums'&&M.name(n.p).includes('#'))svg+=glyph(ACC[1],cx-14,cy,'acc',.75);
+          }
+          svg+=`<rect class="duration ${tone(m.release)}" x="${cx}" y="${cy-2}" width="${Math.max(1,stop-cx)}" height="4" rx="2"/>`;
+          if(!i||n.t>=start)svg+=head(cx,cy,tone(m.attack));
+          svg+='</g>';
+        }
+        svg+='</g>';
+      });
+      systems.push(`<div class="analysis-row"><svg class="score" viewBox="0 0 ${width} ${2*height}" xmlns="http://www.w3.org/2000/svg">${svg}</svg></div>`);
+    }
+    return systems.join('');
+  }
   function staff(sc, st, L, top, aidSettings, tr, key, x0) {
     const percussion=sc.instrument==='drums';
     const gap = STAFF_SPACE, bottom = top + gap * 4, mid = top + gap * 2, C = CLEF[st.clef], ks = percussion?[]:M.keyAcc(key), barLen = barLenFor(sc);
@@ -73,8 +153,7 @@ AM.notation = (() => {
     let extent = bottom, upper = top;
     // Put each voice's brackets on the outside of the system.
     const below = st.direction === 'down' || (st.clef === 'bass' && sc.instrument === 'keys');
-    let o = percussion?`<g class="clef percussion-clef"><rect x="18" y="${top+10}" width="5" height="20"/><rect x="28" y="${top+10}" width="5" height="20"/></g>`:glyph(st.clef === 'treble' && sc.instrument === 'guitar' ? 'gClef8vb' : C.glyph, 12, top + C.line * gap, 'clef');
-    if(sc.instrument==='bass')o+=`<text x="24" y="${top+55}" class="clef-octave">8</text>`;
+    let o=clefSymbol(st.clef,sc.instrument,top);
     let kx = 44; ks.forEach(([l, a]) => { o += glyph(ACC[a], kx, top + (a > 0 ? C.ks[l] : C.ksb[l]) * gap / 2, 'acc'); kx += AM.glyphs[ACC[a]].w + 2; });
     const meter = M.meter(sc.time,sc.groups), {n:beats,d:unit} = meter;
     o += `<text x="${kx + 10}" y="${mid - 2}" class="tsig">${beats}</text><text x="${kx + 10}" y="${bottom - 2}" class="tsig">${unit}</text>`;
@@ -109,8 +188,7 @@ AM.notation = (() => {
       const ps = rhythmSlash ? [{...M.parse('B4'),index:0,st:REF + 4,y:mid}] : pitches(n).map((p,index) => { const q = M.parse(p),step=percussion?REF+(drumSteps[q.midi]??5):stepOf(q.letter,q.octave);return {...q,index,st:step,y:yOf(step)}; }).sort((a, b) => a.st - b.st);
       const lo = ps[0], hi = ps[ps.length - 1], up = st.direction ? st.direction === 'up' : (lo.y + hi.y) / 2 > mid;
       extent = Math.max(extent,lo.y + (!up && d < 4 ? 34 : 18),aids.names || aids.frets ? bottom + 70 + (aids.names && aids.frets ? 14 : 0) : bottom);
-      for (let s = REF - 2; s >= lo.st; s -= 2) o += `<line x1="${x - 9}" y1="${yOf(s)}" x2="${x + 9}" y2="${yOf(s)}" class="ledger"/>`;
-      for (let s = REF + 10; s <= hi.st; s += 2) o += `<line x1="${x - 9}" y1="${yOf(s)}" x2="${x + 9}" y2="${yOf(s)}" class="ledger"/>`;
+      o += ledgers(x,lo.st,hi.st,REF,yOf);
       let ax = x - 9;
       let displaced = false;
       ps.forEach((p, i) => {
@@ -118,7 +196,7 @@ AM.notation = (() => {
         displaced = i > 0 && p.st - ps[i - 1].st === 1 && !displaced;
         const shift = displaced ? (up ? 11 : -11) : 0;
         const cross=n.mute||percussion&&[42,44,46,49,51,53,55,57,59].includes(p.midi);
-        o += rhythmSlash ? `<path d="M${x - 6} ${mid + 6} l8 -14 h4 l-8 14 z" class="head rhythm-slash${d >= 2 ? ' open' : ''}"/>` : cross?`<path d="M${x+shift-4} ${p.y-4} l8 8 m-8 0 l8 -8" class="cross-head${n.mute?' muted-head':''}"/>`:n.harmonic ? `<path d="M${x + shift - 6} ${p.y} l6 -5 l6 5 l-6 5 z" class="harmonic"/>` : `<ellipse cx="${x + shift}" cy="${p.y}" rx="5.5" ry="4" transform="rotate(-20 ${x + shift} ${p.y})" class="head${d >= 2 ? ' open' : ''}"/>`;
+        o += rhythmSlash ? `<path d="M${x - 6} ${mid + 6} l8 -14 h4 l-8 14 z" class="head rhythm-slash${d >= 2 ? ' open' : ''}"/>` : cross?`<path d="M${x+shift-4} ${p.y-4} l8 8 m-8 0 l8 -8" class="cross-head${n.mute?' muted-head':''}"/>`:n.harmonic ? `<path d="M${x + shift - 6} ${p.y} l6 -5 l6 5 l-6 5 z" class="harmonic"/>` : head(x+shift,p.y,d>=2?'open':'');
         if(percussion&&(p.midi===46||cross&&d>=2))o+=`<circle cx="${x+shift}" cy="${p.y}" r="7" class="open-cymbal"/>`;
         if(n.ghost)o+=`<text x="${x+shift-10}" y="${p.y+4}" class="ghost-mark">(</text><text x="${x+shift+6}" y="${p.y+4}" class="ghost-mark">)</text>`;
         if (n.d?.endsWith('.')) o += `<circle cx="${x + 10 + shift}" cy="${p.y - (p.st % 2 === REF % 2 ? 3 : 0)}" r="1.8" class="dotd"/>`;
@@ -197,19 +275,6 @@ AM.notation = (() => {
     }
     return voices;
   }
-  function references(sc) {
-    const bars = measures(sc), lower = sc.bass ? bars[1] : sc.clef === 'bass' ? bars[0] : null;
-    const tones = bars[0].map((_,b) => (lower?.[b] || []).reduce((out,n) => {
-      const tone = n.r ? null : pitches(n).reduce((a,p) => !a || M.midi(p) < M.midi(a) ? p : a,null);
-      if (out.at(-1) !== tone) out.push(tone); return out;
-    },[]));
-    const fixed = ts => { const ns = [...new Set(ts.filter(Boolean))]; return ns.length === 1 ? ns[0] : null; };
-    return tones.map((ts,b) => {
-      const tone = fixed(ts), pedal = tone && (fixed(tones[b - 1] || []) === tone || fixed(tones[b + 1] || []) === tone);
-      const sounding = bars.some(voice => voice[b]?.some(n => !n.r));
-      return {chord:sc.chords?.[b] || '',kind:lower ? pedal ? 'pedal' : 'bass' : sounding ? 'single' : 'rest',tones:ts};
-    });
-  }
   function barOrder(sc) {
     const count = measures(sc)[0].length, all = Array.from({length:count},(_,i) => i + 1), r = sc.repeat, j = sc.jump;
     const valid = n => Number.isInteger(n) && n >= 1 && n <= count;
@@ -232,11 +297,10 @@ AM.notation = (() => {
     }
     return all;
   }
-  function render(el, sc, aids = {}, labels = {}) {
-    const refs = references(sc);
+  function render(el, sc, aids = {}) {
     const barLen = AM.music.meter(sc.time).len * PPQ, bars = measures(sc), poly = ['guitar','drums'].includes(sc.instrument) && !!sc.bass;
     const grandStaff = sc.instrument === 'keys' && !!sc.bass;
-    const tr = ['guitar','bass'].includes(sc.instrument) ? 7 : 0, x0 = 88 + (sc.repeat?20:0) + (sc.instrument==='drums'?0:M.keyAcc(sc.key || 'C').reduce((sum,[,a])=>sum+AM.glyphs[ACC[a]].w+2,0));
+    const tr = octaveShift(sc.instrument), x0 = 88 + (sc.repeat?20:0) + (sc.instrument==='drums'?0:M.keyAcc(sc.key || 'C').reduce((sum,[,a])=>sum+AM.glyphs[ACC[a]].w+2,0));
     const left = 16, width = sc.singleLine ? Infinity : el.clientWidth || Infinity, count = bars[0].length;
     const minEnd = (sc.justifyWidth ?? 0) - x0 - left - 16;
     const makeStaves = (from,to) => {
@@ -270,26 +334,11 @@ AM.notation = (() => {
       if (staves.length > 1 && !poly) out += `<line x1="8" y1="${y0}" x2="8" y2="${lastBottom}" class="bar"/>`;
       out += `<text x="7" y="${y0 - 4}" text-anchor="end" class="measure">${from + (sc.measureStart || 1)}</text>`;
       if (from === 0 && sc.sectionLabel) out += `<text x="8" y="${chordY}" class="section">${esc(sc.sectionLabel)}</text>`;
-      const referenceLines = refs.slice(from,to).map((ref,i) => {
-        if(sc.hideReferences||sc.instrument==='drums')return[];
-        if (ref.kind === 'pedal') return [];
-        const names = ref.tones.map(p => p || labels.rest || '—').join(' → ');
-        const text = ref.kind === 'single' && (ref.chord || sc.chords?.some(Boolean)) ? '' : [labels[ref.kind],names].filter(Boolean).join(': ');
-        const available = L.x.get((i + 1) * barLen) - L.x.get(i * barLen) - 16, lines = [];
-        for (const word of text.split(' ').filter(Boolean)) {
-          if (!lines.length || (lines.at(-1).length + word.length + 1) * 6 > available) lines.push(word);
-          else lines[lines.length - 1] += ' ' + word;
-        }
-        return lines;
-      });
-      const referenceHeight = Math.max(0,...referenceLines.map(lines => lines.length)) * 14;
-      const footerY = contentBottom + referenceHeight + 16;
+      const footerY = contentBottom + 16;
       for (let b = from; b < to; b++) {
         const x = x0 + L.x.get((b - from) * barLen), end = x0 + L.x.get((b + 1 - from) * barLen) - 14, number = b + (sc.measureStart || 1);
-        referenceLines[b - from].forEach((line,i) => { out += `<text x="${x}" y="${contentBottom + 16 + i * 14}" class="harmonic-reference">${esc(line)}</text>`; });
         if (sc.chords?.[b]) out += `<text x="${x}" y="${chordY}" class="chord">${esc(sc.chords[b])}</text>`;
         if (sc.sections?.[b]) out += `<text x="${x + 24}" y="${chordY-22}" class="section">${esc(sc.sections[b])}</text>`;
-        if(sc.programLabels?.[b])out+=`<text x="${x+18}" y="${chordY-22}" class="program-label">${esc(sc.programLabels[b])}</text>`;
         const sign=sc.signs?.[b];if(sign==='segno'||sign==='coda')out+=glyph(sign,x,y0-42,'navigation',.6);
         if(sc.instructions?.[b])out+=`<text x="${x}" y="${footerY}" class="navigation">${esc(sc.instructions[b])}</text>`;
         if (sc.pedals?.[b]) {
@@ -308,7 +357,7 @@ AM.notation = (() => {
         if (j?.from === number) out += `<text x="${x}" y="${footerY}" class="navigation">${j.to === 1 ? 'D.C.' : 'D.S.'} al ${j.coda ? 'Coda' : 'Fine'}</text>`;
       }
       const rowWidth = xe + 16 + left, extraTop=Math.max(0,36-chordY);
-      html += `<svg viewBox="-${left} ${-extraTop} ${rowWidth} ${contentBottom + referenceHeight + 66 + extraTop}" width="${rowWidth}" class="score" data-from="${from + 1}" data-to="${to}">${lines}${out}</svg>`;
+      html += `<svg viewBox="-${left} ${-extraTop} ${rowWidth} ${contentBottom + 66 + extraTop}" width="${rowWidth}" class="score" data-from="${from + 1}" data-to="${to}">${lines}${out}</svg>`;
       from = to;
     }
     el.innerHTML = html;
@@ -317,40 +366,6 @@ AM.notation = (() => {
   function rest(x, d, mid, gap) {
     const name = d >= 4 ? 'restWhole' : d >= 2 ? 'restHalf' : d >= 1 ? 'restQuarter' : d >= .5 ? 'rest8th' : 'rest16th';
     return glyph(name, x - AM.glyphs[name].w / 2, d >= 4 ? mid - gap : mid, 'rest');
-  }
-  function generate(g) {
-    const pcs = M.scalePcs(g.root || 'C', g.scale || 'major'), lo = M.midi(g.range[0]), hi = M.midi(g.range[1]);
-    const count = g.bars ?? 2, leap = g.leap ?? 4, barLen = M.meter(g.time).len * PPQ;
-    if (!Number.isInteger(count) || count < 1 || count > 64 || !Number.isFinite(leap) || leap < 0 || lo < 0 || hi > 127 || lo > hi) throw Error('Invalid generator range');
-    if (g.form != null && (g.form !== 'ABAC' || count !== 4)) throw Error('Invalid generator form');
-    const pool = []; for (let m = lo; m <= hi; m++) if (pcs.includes(M.pc(m))) pool.push(m);
-    if (!pool.length) throw Error('Leerer Tonbereich');
-    const spell = m => M.scaleName(m,g.root || 'C',g.scale || 'major'), durs = (g.durs || ['q']).map(d => ({d,len:ticks(d)})), fill = Array(barLen + 1).fill(false);
-    if (durs.some(d => !Number.isInteger(d.len))) throw Error('Unsupported generator subdivision');
-    fill[0] = true;
-    for (let t = 1; t <= barLen; t++) fill[t] = durs.some(d => d.len <= t && fill[t - d.len]);
-    if (!fill[barLen]) throw Error('Notenwerte füllen den Takt nicht');
-    const choose = xs => xs[Math.floor(Math.random() * xs.length)];
-    const step = i => Math.max(0,Math.min(pool.length - 1,i + Math.round((Math.random() - .5) * leap)));
-    const note = (i,d) => ({p:spell(pool[i]),d});
-    const bar = (start, split = false) => {
-      const notes = []; let left = barLen, i = start;
-      while (left) {
-        const fit = durs.filter(d => d.len <= left && fill[left - d.len] && !(split && left === barLen && d.len === barLen));
-        if (!fit.length) throw Error('Form needs at least two notes per motif');
-        const d = choose(fit); notes.push(note(i,d.d)); left -= d.len; i = step(i);
-      }
-      return notes;
-    };
-    if (!g.form) return Array.from({length:count},() => bar(Math.floor(Math.random() * pool.length))).flat();
-    const tonic = pool.findIndex(m => M.pc(m) === M.rootPc(g.root || 'C'));
-    if (tonic < 0 || pool.length < 2) throw Error('Form needs a tonic and a contrasting pitch');
-    const a = bar(tonic,true), other = pool.findIndex(m => M.pc(m) !== M.rootPc(g.root || 'C'));
-    a[a.length - 1].p = spell(pool[other]);
-    const direction = a.some(n => M.midi(n.p) === pool.at(-1)) ? -1 : 1;
-    const b = a.map(n => note(Math.max(0,pool.indexOf(M.midi(n.p)) + direction),n.d));
-    const c = a.map(n => ({...n})); c[c.length - 1].p = spell(pool[tonic]);
-    return [...a,...b,...a.map(n => ({...n})),...c];
   }
   const events = sc => {
     const ev = [], voices = sc.repeat || sc.jump ? measures(sc).map(bs => barOrder(sc).flatMap(b => bs[b - 1] || [])) : [sc.notes || [],sc.bass || [],sc.inner || []];
@@ -379,19 +394,5 @@ AM.notation = (() => {
     });
     return ev;
   };
-  function performance(sc, bpm = 60) {
-    if (!Number.isFinite(bpm) || bpm <= 0) throw Error('Invalid tempo');
-    const count = measures(sc)[0].length, order = barOrder(sc), meter = M.meter(sc.time), changes = new Map();
-    for (const c of sc.tempoChanges || []) {
-      if (!Number.isInteger(c.bar) || c.bar < 1 || c.bar > count || !Number.isFinite(c.ratio) || c.ratio <= 0 || c.ratio > 8 || changes.has(c.bar)) throw Error('Invalid tempo change');
-      changes.set(c.bar,c.ratio);
-    }
-    const starts = [0], seconds = order.map(bar => {
-      const ratio = [...changes].filter(([at]) => at <= bar).sort((a,b) => b[0] - a[0])[0]?.[1] ?? 1;
-      const spb = 60 / bpm / meter.q / ratio; starts.push(starts.at(-1) + meter.len * spb); return spb;
-    });
-    const time = beat => { const bar = Math.min(Math.floor(beat / meter.len),order.length - 1); return starts[bar] + (beat - bar * meter.len) * seconds[bar]; };
-    return {events:events(sc).map(e => ({...e,t:time(e.t),dur:time(e.t + e.dur) - time(e.t)})),duration:starts.at(-1)};
-  }
-  return {render,generate,dur,ticks,events,performance,barOrder,measures,references};
+  return {render,comparison,dur,ticks,events,barOrder,measures};
 })();

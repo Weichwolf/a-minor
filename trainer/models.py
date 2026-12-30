@@ -22,6 +22,8 @@ class Progress(models.Model):
     passes = models.PositiveSmallIntegerField(default=0)
     due = models.DateField(null=True)
     updated = models.DateTimeField(auto_now=True)
+    best_score = models.PositiveSmallIntegerField(null=True)
+    best_file = models.BinaryField(null=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['user','piece','role'], name='one_progress_per_part')]
@@ -35,6 +37,7 @@ class Attempt(models.Model):
     task = models.JSONField()
     result = models.JSONField()
     score = models.PositiveSmallIntegerField()
+    take = models.JSONField(null=True)
 
     class Meta:
         ordering = ['-id']

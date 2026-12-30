@@ -1,9 +1,8 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),setup=require('./practice-fixture.cjs'),{plain}=setup;
+const {test}=require('node:test'),assert=require('node:assert/strict'),setup=require('./practice-fixture.cjs'),{plain}=setup;
 const A=setup(),{practiceComposer:C,practiceGenerator:G,music:M,notation:N}=A;
 const pool=[];for(let grade=0;grade<6;grade++)for(const style of C.availableStyles(grade))for(let seed=0;seed<12;seed++)pool.push(C.generate(grade,seed,style));
 test('current generator is deterministic; curriculum matches all four source roles and seven graded styles',()=>{
  assert.deepEqual(plain(C.styles),['rock','doom','blues','gothic','baroque','lounge','progressive']);assert.deepEqual(plain(C.instruments),['guitar','keys','bass','drums']);
- assert.deepEqual(plain(C.profiles),JSON.parse(fs.readFileSync('data/practice-curriculum.json')).profiles);
  for(const {piece} of pool){assert(C.profiles[piece.grade].scales.includes(piece.scale));assert(Math.abs(M.KEYS[piece.key])<=C.profiles[piece.grade].maxSignature);}
  for(const {piece,bytes} of pool.filter((_,i)=>i%12===0)){const b=C.generate(piece.grade,piece.seed,piece.style);assert.deepEqual(plain(b.piece),plain(piece));assert.deepEqual(b.bytes,bytes);}
  for(const args of [[-1,1],[6,1],[1.5,1],[0,-1],[0,2**32],[0,NaN],[0,1,'mixed'],[0,1,'cinematic']])assert.throws(()=>C.generate(...args));

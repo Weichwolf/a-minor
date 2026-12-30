@@ -11,7 +11,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
   let server,browser;
   try{
     const {midi}=require('./practice-fixture.cjs')();
-    const sample=midi.notes([{midi:45,velocity:70,t:0,dur:.5}],1);
+    const sample=require('./practice-fixture.cjs').singleNote(midi,45,.5,1);
     fs.writeFileSync(path.join(root,'Test.mid'),sample);
     for(const cmd of ['migrate','scan_music'])execFileSync(python,['manage.py',cmd],{env});
     execFileSync(python,['manage.py','allow_email','test@example.test'],{env});
@@ -28,16 +28,18 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     const page=await browser.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>{
-      const port={state:'connected',open:async()=>{}};
-      Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({inputs:new Map([['test',port]])})});
+      const port={id:'test',name:'Keyboard',state:'connected',open:async()=>{}};
+      window.access=new EventTarget();
+      access.inputs=new Map([['test',port],['other',{...port,id:'other',name:'Other'}]]);
+      Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>access});
       window.port=port;
     });
     await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');
     const navigation=async()=>page.locator('.top .links a').allTextContents();
     const links=await navigation();
-    assert.deepEqual(links,['Login','Theorie','Praxis','Griffbrett','MIDI','Bookmarks']);
+    assert.deepEqual(links,['Login','Praxis','Griffbrett','MIDI','Bookmarks']);
     await page.setViewportSize({width:320,height:740});
-    for(const route of ['practice','theory','fretboard','midi','bookmarks','practice/keys','credits']){
+    for(const route of ['practice','fretboard','midi','bookmarks','practice/keys','credits']){
       await page.goto(base+'/#/'+route);
       await page.waitForSelector('main h1');
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),route);
@@ -65,65 +67,161 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.waitForSelector('#rep-scores .score .head');
     assert.equal(await page.locator('#rep-scores .score .staff').count(),10);
     assert.equal(await page.locator('#rep-scores .current-bar').count(),1);
-    await page.click('#roll-view');
-    assert(await page.isVisible('#roll'));
+    await page.click('#analysis-view');
+    assert(await page.isVisible('#analysis'));
     await page.click('#staff-view');
     assert(await page.isVisible('#rep-scores .score'));
+    assert.equal(await page.locator('#devices,#latency').count(),0);
+    await page.goto(base+'/#/midi');
+    await page.click('[data-role=keys] .scan');
+    await page.selectOption('[data-role=keys] select','test');
+    const held=page.locator('.held .notes b');
+    const playNotes=(...messages)=>page.evaluate(events=>{
+      for(const data of events)port.onmidimessage({data,timeStamp:performance.now()});
+    },messages);
+    await playNotes([144,67,90],[144,60,90],[144,64,80],[145,60,80]);
+    assert.deepEqual(await held.allTextContents(),['C4','E4','G4']);
+    await playNotes([128,60,0],[144,64,0],[128,67,1]);
+    assert.deepEqual(await held.allTextContents(),['C4']);
+    await playNotes([177,123,0]);
+    assert.equal(await held.count(),0);
+    await playNotes([144,60,90]);
+    await page.selectOption('[data-role=keys] select','other');
+    assert.equal(await held.count(),0);
+    await page.selectOption('[data-role=keys] select','test');
+    await playNotes([144,60,90]);
+    await page.evaluate(()=>{port.state='disconnected';access.dispatchEvent(new Event('statechange'));});
+    assert.equal(await held.count(),0);
+    await page.evaluate(()=>{port.state='connected';access.dispatchEvent(new Event('statechange'));});
     await page.evaluate(()=>{
       const original=AM.soundfont.play;
       AM.soundfont.play=async(...args)=>{
         AM.soundfont.play=original;
         await original(...args);
-        const clicks=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===153&&e.data[2]>0).slice(4);
+        const clicks=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===(144|AM.midi.practiceCountChannel)&&e.data[2]>0).slice(4);
         const timer=setInterval(()=>{
           const target=clicks[0].t+.05;
           if(AM.soundfont.currentTime<target)return;
           port.onmidimessage({data:[144,45,70],timeStamp:performance.now()+(target-AM.soundfont.currentTime)*1000});
+          port.onmidimessage({data:[128,45,0],timeStamp:performance.now()+150});
           clicks.shift();if(!clicks.length)clearInterval(timer);
         },5);
       };
     });
-    async function measure(expected){
-      await page.click('#setup');
-      await page.click('#measure-latency');
-      await page.waitForFunction(()=>document.querySelector('#measurement').textContent.length>0);
-      assert(await page.isVisible('#apply-latency'),await page.innerText('#measurement'));
-      assert.equal(await page.innerText('#goal'),'0 / 6');
-      assert.equal(await page.inputValue('#latency'),'0');
-      await page.click('#apply-latency');
-      const measured=Number(await page.inputValue('#latency'));console.log('Calibration',expected,measured);
+    async function measure(role,expected){
+      const panel=page.locator('.device[data-role='+role+']');
+      await panel.locator('.measure').click();
+      await panel.locator('.end').waitFor({state:'hidden'});
+      assert(await panel.locator('.apply').isVisible(),await panel.innerText());
+      assert.equal(await panel.locator('input').inputValue(),'0');
+      await panel.locator('.apply').click();
+      const measured=Number(await panel.locator('input').inputValue());
+      console.log('Calibration',expected,measured);
       assert(Math.abs(measured-expected)<35,String(measured));
-      await page.click('#reset-latency');
-      await page.click('#setup');
+      await panel.locator('.reset').click();
     }
-    await measure(50);
-    assert.equal(await page.locator('#auto-latency').count(),0);
+    await measure('keys',50);
+    await playNotes([144,69,100]);
+    assert.deepEqual(await held.allTextContents(),['A4']);
+    await playNotes([128,69,0]);
+    await page.fill('[data-role=keys] input','25');
+    await page.locator('[data-role=keys] input').blur();
+    await page.reload();await page.waitForSelector('.device');
+    assert.equal(await page.inputValue('[data-role=keys] select'),'test');
+    assert.equal(await page.inputValue('[data-role=keys] input'),'25');
+    // Two simultaneous sources. Opening MIDI must start both, with no tuner click.
+    await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');
     await page.evaluate(()=>{
-      const key='trainer-timing:'+document.querySelector('#board').dataset.user+':keys:device:default';
-      localStorage.setItem(key,JSON.stringify({base:25,value:45,auto:true,history:[]}));
+      window.tracks=[];
+      navigator.mediaDevices.enumerateDevices=async()=>['mic','line'].map(deviceId=>({kind:'audioinput',label:deviceId,deviceId}));
+      navigator.mediaDevices.getUserMedia=async({audio})=>{
+        const ctx=AM.audio.get(),tone=ctx.createOscillator(),dest=ctx.createMediaStreamDestination();
+        const id=audio.deviceId.exact;
+        tone.frequency.value=id==='mic'?220:110;
+        tone.connect(dest);tone.start();
+        window.tracks.push(dest.stream.getAudioTracks()[0]);
+        return dest.stream;
+      };
     });
-    await page.reload();await page.waitForSelector('#play:enabled');
-    assert.equal(await page.inputValue('#latency'),'25');
+    await page.goto(base+'/#/midi');
+    const audio=page.locator('.device[data-role=guitar]');
+    await page.waitForSelector('.tuner.in-tune');
+    assert.match(await audio.locator('.tuner strong').innerText(),/A3 · 220/);
+    await page.waitForFunction(()=>[...document.querySelectorAll('.meter i')].filter(e=>e.style.transform==='scaleX(1)').length===2);
+    await page.locator('.meter').filter({hasText:'line'}).click();
+    await page.waitForFunction(()=>document.querySelector('.tuner strong').textContent.includes('A2'));
+    assert.match(await audio.locator('.tuner strong').innerText(),/A2 · 110\.0 Hz/);
+    assert.equal(await audio.locator('select').inputValue(),'line');
+    assert.equal(await page.evaluate(()=>window.tracks.length),2);
+    await page.goto(base+'/#/practice/keys/0/rock/0x0000002A');
+    await page.waitForSelector('#rep-evaluate');
+    assert(await page.evaluate(()=>window.tracks.every(track=>track.readyState==='ended')));
+    await page.check('#rep-evaluate');
+    await page.uncheck('#rep-count');
+    await page.evaluate(()=>{
+      const sf=AM.soundfont;
+      Object.defineProperty(sf,'currentTime',{get:()=>window.time||0});
+      sf.play=async(_,options)=>{window.finish=options.onEnd;};
+    });
+    await page.click('[data-transport=practice]');
+    await page.waitForSelector('[data-transport=practice][data-playing=playing]');
+    await page.evaluate(()=>{
+      const seq=AM.practicePlayer.current.sequence;
+      for(const [t,p] of AM.performance.part(seq,'keys',0,seq.duration)){
+        window.time=t+.025;
+        port.onmidimessage({data:[144,p,70],timeStamp:performance.now()});
+      }
+      window.finish();
+    });
+    assert(await page.isVisible('#analysis .target .head'));
+    assert(await page.isVisible('#analysis .played .head'));
+    assert.match(await page.innerText('.rep-status'),/100 % Treffer · 100 % Timing · 0 ms/);
+    const practiceNotes=await page.locator('#analysis .played .head').count();
+    await page.reload();await page.click('#analysis-view');
+    await page.waitForSelector('#analysis .analysis-run');
+    assert.equal(await page.locator('#analysis .played .head').count(),practiceNotes);
+    await page.goto(base+'/#/midi');
+    await page.reload();await page.waitForSelector('.device');
+    assert.equal(await audio.locator('select').inputValue(),'line');
+    await page.goto(base+'/training/');await page.waitForSelector('#play:enabled');
+    assert.equal(await page.innerText('#goal'),'0 / 6');
     const attempt=page.waitForRequest(r=>r.url().endsWith('/keys/attempt/'));
     await page.evaluate(()=>{
       const play=AM.soundfont.play;
       AM.soundfont.play=async(...args)=>{
         await play(...args);
         const song=AM.midi.decode(args[0]);
-        const onset=song.events.filter(e=>e.data[0]===153&&e.data[2]>0)[4].t;
+        const onset=song.events.filter(e=>e.data[0]===(144|AM.midi.practiceCountChannel)&&e.data[2]>0)[4].t;
         const timer=setInterval(()=>{
           if(AM.soundfont.currentTime<onset)return;
           clearInterval(timer);
-          port.onmidimessage({data:[144,45,70],timeStamp:performance.now()});
+          const timeStamp=performance.now()+(onset-AM.soundfont.currentTime)*1000+25;
+          port.onmidimessage({data:[144,45,70],timeStamp});
+          port.onmidimessage({data:[128,45,0],timeStamp:timeStamp+500/.7});
         },5);
       };
     });
     await page.click('#play');await page.waitForSelector('#next');
-    assert.equal((await attempt).postDataJSON().correction,25);
+    const attemptData=(await attempt).postDataJSON();
+    assert.equal(attemptData.correction,25);
+    assert(!('performanceTicks' in attemptData));
+    assert(await page.isVisible('#analysis .target .head'));
+    assert(await page.isVisible('#analysis .played .head'));
+    await page.context().grantPermissions(['clipboard-write','clipboard-read'],{origin:base});
+    await page.click('#analysis .played .head');
+    assert.match(await page.innerText('#analysis output'),/A2 .*Einsatz .*ms/);
+    await page.click('#analysis .copy-csv');
+    const csv=await page.evaluate(()=>navigator.clipboard.readText());
+    assert.match(csv,/^Takt,Soll,Ist,Einsatz .*\r?\n1,A2,A2,0,0,100,Gespielt,100$/);
     assert.match(await page.innerText('#report'),/^100 %/);
     await page.reload();await page.waitForSelector('#play:enabled');
     assert.equal(await page.innerText('#goal'),'1 / 6');
     assert.match(await page.innerText('#tempo'),/85 %/);
+    await page.click('#analysis-view');
+    assert.match(await page.innerText('#analysis .analysis-run'),/Bestwert .*100 % .*70 %/);
+    await page.click('#analysis .copy-csv');
+    await page.waitForFunction(()=>document.querySelector('.copy-csv').textContent.includes('✓'));
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),csv);
     await page.click('[data-queue="1"]');await page.waitForSelector('#play:enabled');
     assert.match(await page.innerText('#kind'),/Generator/i);
     await page.waitForSelector('#rep-scores .score .chord');
@@ -134,7 +232,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.equal(await page.innerText('#goal'),'0 / 6');
     await page.waitForSelector('#rep-scores .score .head');
     assert.equal(await page.locator('#rep-scores .score .staff').count(),5);
-    await page.evaluate(()=>{
+    const mockAudio=()=>{
       navigator.mediaDevices.getUserMedia=async()=>{
         const ctx=AM.audio.get(),dest=ctx.createMediaStreamDestination();
         const tone=ctx.createOscillator(),gain=ctx.createGain();
@@ -143,7 +241,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
         const play=AM.soundfont.play;
         AM.soundfont.play=async(...args)=>{
           await play(...args);
-          const events=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===153&&e.data[2]>0);
+          const events=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===(144|AM.midi.practiceCountChannel)&&e.data[2]>0);
           // Schedule from the live count-in, independently of the trainer's
           // recording origin. The prior song may still be visible at load.
           setTimeout(()=>{
@@ -162,8 +260,12 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
         };
         return dest.stream;
       };
-    });
-    await measure(60);
+    };
+    await page.goto(base+'/#/midi');await page.waitForSelector('.device');
+    await page.evaluate(mockAudio);
+    await measure('guitar',60);
+    await page.goto(base+'/training/');await page.waitForSelector('#play:enabled');
+    await page.evaluate(mockAudio);
     await page.click('#play');await page.waitForSelector('#next').catch(async e=>{console.error(errors,await page.innerText('#feedback'),await page.innerText('#notice'));throw e;});
     assert.match(await page.innerText('#report'),/100 % Treffer/,await page.innerText('#feedback'));
     await page.click('.account button');await email.waitFor();

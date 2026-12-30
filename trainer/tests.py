@@ -11,10 +11,10 @@ from django.core.management import call_command, CommandError
 from django.utils import timezone
 from django.test import Client, TestCase, override_settings
 
-from . import course, library
+from . import course, library, performance
 from .models import Piece, Attempt, Progress, LoginCode
 
-GOOD = dict(pitch=100, timing=100, missed=0, extra=0, offset=0, unverified=False, worst=0)
+GOOD = dict(pitch=100, timing=100, missed=0, extra=0, offset=0, worst=0)
 
 
 class Lessons(TestCase):
@@ -41,7 +41,7 @@ class Lessons(TestCase):
         self.assertEqual(course.plan(self.a,'guitar')['done'],0)
         self.play()
         self.assertEqual(self.state()['tasks'][0]['piece'],'one')
-        self.play(unverified=True)
+        self.play(grade=75)
         self.assertEqual(Progress.objects.get().tempo,50)
         self.assertEqual(self.state()['done'],3)
 
@@ -83,6 +83,42 @@ class Lessons(TestCase):
         self.client.force_login(self.b)
         self.assertEqual(self.client.get('/training/keys/plan/').json()['history'],[])
         self.assertEqual(self.client.get('/training/keys/one/pdf/').status_code,404)
+
+    def test_saved_analysis_is_private_and_retains_latest_best_per_passage(self):
+        self.client.force_login(self.a)
+        url = '/training/keys/attempt/'
+
+        def submit(score, take):
+            plan = self.state()
+            data = dict(GOOD, piece='one', day=plan['day'], version=plan['version'],
+                        grade=score, take=take)
+            return self.client.post(url, data, content_type='application/json')
+
+        self.assertEqual(submit(75, [[0, 128, .5]]).status_code, 400)
+        self.assertEqual(submit(75, [[0, 60, -1]]).status_code, 400)
+        self.assertEqual(Attempt.objects.count(), 0)
+        for grade, pitch in [(75, 60), (60, 61), (75, 64), (70, 65)]:
+            response = submit(grade, [[.015, pitch, .5]])
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn('take', response.json()['plan']['history'][0]['result'])
+        best = performance.best_runs(self.a, 'keys', self.piece)
+        self.assertEqual([r['take'] for r in best], [[[.015, 64, .5]]])
+        self.assertEqual(performance.best_runs(self.b, 'keys', self.piece), [])
+        self.assertEqual(performance.best_runs(self.a, 'guitar', self.piece), [])
+        progress = Progress.objects.get()
+        progress.section = 1
+        progress.save()
+        task = self.state()['library'][0]
+        attempt = course.record(self.a, 'keys', task, {**GOOD, 'grade': 80, 'worst': 4})
+        performance.keep_best(attempt, [[0, 65, .25]])
+        self.assertEqual([r['task']['start'] for r in performance.best_runs(self.a, 'keys', self.piece)], [4, 0])
+        self.assertIsNone(Progress.objects.get().best_file)
+
+    def test_legacy_summary_without_notes(self):
+        self.play(grade=69)
+        saved, = performance.best_runs(self.a, 'keys', self.piece)
+        self.assertEqual(saved['grade'], 69)
+        self.assertIsNone(saved['take'])
 
     def test_csrf_and_closed_registration(self):
         client=Client(enforce_csrf_checks=True)
@@ -195,3 +231,52 @@ class Import(TestCase):
             file.unlink()
             call_command('scan_music')
             self.assertFalse(Piece.objects.get().active)
+
+
+class PerformanceFiles(TestCase):
+    def test_only_best_whole_take_is_downloadable(self):
+        from io import BytesIO
+        user = get_user_model().objects.create_user('student')
+        other = get_user_model().objects.create_user('other')
+        self.client.force_login(user)
+        with TemporaryDirectory() as folder, override_settings(LIBRARY=Path(folder)):
+            path = Path(folder)/'00 Demo'/'Exercise'/'Exercise.mid'
+            path.parent.mkdir(parents=True)
+            original = mido.MidiFile(type=0, ticks_per_beat=480)
+            track = original.add_track()
+            track.append(mido.MetaMessage('text', text='test'))
+            track.append(mido.MetaMessage('set_tempo', tempo=500000))
+            for ch in [3,6]:
+                track.append(mido.Message('note_on', channel=ch, note=60, time=1920 if ch==3 else 0))
+            track.append(mido.Message('note_off', channel=3, note=60, time=480))
+            track.append(mido.Message('note_off', channel=6, note=60))
+            original.save(path)
+            piece = Piece.objects.create(id=library.identity(path,'Gigajam'), **library.metadata(path,'Gigajam'))
+            url = f'/training/keys/{piece.pk}/performance/'
+
+            def submit(grade, pitch):
+                state = course.plan(user, 'keys')
+                body = dict(GOOD, piece=piece.pk, version=state['version'], day=state['day'],
+                            grade=grade, performanceTicks=[[2016,pitch,70,240]])
+                return self.client.post('/training/keys/attempt/',body,content_type='application/json')
+
+            self.assertEqual(submit(100, 62).status_code,400)
+            self.assertEqual(self.client.get(url).status_code,404)
+            Progress.objects.create(user=user,piece=piece,role='keys',section=1,tempo=100)
+            self.assertTrue(submit(94,61).json()['saved'])
+            first = self.client.get(url)
+            self.assertIn('.gkp', first['Content-Disposition'])
+            for grade in (90,94):
+                self.assertFalse(submit(grade,62).json()['saved'])
+                self.assertEqual(self.client.get(url).content,first.content)
+            self.assertTrue(submit(99,60).json()['saved'])
+            song = mido.MidiFile(file=BytesIO(self.client.get(url).content))
+            self.assertEqual((song.type,len(song.tracks)),(1,17))
+            self.assertEqual(song.tracks[4][0].note,60)
+            self.assertEqual(song.tracks[7][0].note,60)
+            on,off = song.tracks[16][:2]
+            self.assertEqual((on.note,on.channel,on.time,off.time),(60,15,2016,240))
+            self.assertFalse(any('performanceTicks' in a.result for a in Attempt.objects.all()))
+            self.assertEqual(self.client.get(url.replace('keys','guitar')).status_code,404)
+            self.client.force_login(other)
+            self.assertEqual(self.client.get(url).status_code,404)

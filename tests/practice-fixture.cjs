@@ -5,3 +5,9 @@ module.exports=(savedStorage=[])=>{
  c.AM.i18n={t:k=>JSON.parse(fs.readFileSync('locales/de.json')).ui[k]};c.AM.storage=storage;return c.AM;
 };
 module.exports.plain=x=>JSON.parse(JSON.stringify(x));
+
+module.exports.singleNote=(midi,pitch,duration,length,start=0)=>midi.encode([
+  {tick:0,data:midi.tempo(60)},
+  {tick:Math.round(start*480),data:[147,pitch,70]},
+  {tick:Math.round((start+duration)*480),data:[131,pitch,0]}
+],Math.round(length*480));

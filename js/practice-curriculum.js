@@ -1,4 +1,4 @@
-// Instrument-specific difficulty profiles for levels 0–5. See docs/PRACTICE_LEVELS.md.
+// Instrument-specific difficulty profiles for levels 0–5.
 AM.practiceCurriculum = [
   {
     "grade": 0,

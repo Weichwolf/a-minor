@@ -38,7 +38,7 @@ def read(path, channels, learner=None):
     keys = {0: "C"}
     held = defaultdict(deque)
     notes = defaultdict(list)
-    for event in midi.merged_track:
+    for order, event in enumerate(midi.merged_track):
         tick += event.time
         seconds += mido.tick2second(event.time, ppq, tempos[-1][2])
         if event.type == 'set_tempo':
@@ -52,12 +52,12 @@ def read(path, channels, learner=None):
         elif event.type in ('note_on', 'note_off'):
             key = (event.channel, event.note)
             if event.type == 'note_on' and event.velocity:
-                note = [round(seconds, 6), event.note, event.velocity, .2, tick, tick + ppq // 2]
+                note = [round(seconds, 6), event.note, event.velocity, .2, tick, tick + ppq // 2, order, 0]
                 notes[event.channel].append(note)
                 held[key].append(note)
             elif held[key]:
                 note = held[key].popleft()
-                note[5] = tick
+                note[5], note[7] = tick, order
                 note[3] = round(max(.02, seconds - note[0]), 6)
     if not channels:
         lead = next((ch for ch in notes if ch != 9), None)
@@ -100,7 +100,7 @@ def read(path, channels, learner=None):
     # Let the last held notes ring.
     result['bars'][-1] = max(result['bars'][-1], max(ns[-1][0]+ns[-1][3] for ns in parts.values()))
     for role, rows in parts.items():
-        result['parts'][role] = [row[:4] for row in rows if row[4] >= ticks[0]]
+        result['parts'][role] = [row if role == learner else row[:4] for row in rows if row[4] >= ticks[0]]
     if learner:
         # Engrave the selected part in musical time. Playback and grading
         # still use the original seconds, including every tempo change.
@@ -110,11 +110,12 @@ def read(path, channels, learner=None):
             n, d = meters[changes[bisect.bisect_right(changes, start)-1]]
             key = keys[signatures[bisect.bisect_right(signatures, start)-1]]
             written.append(dict(time=f'{n}/{d}', key=key, events=[]))
-        for _, pitch, _, _, onset, release in parts[learner]:
+        for _, pitch, _, _, onset, release, *_ in parts[learner]:
             i = bisect.bisect_right(ticks, onset)-1
             if i >= 0:
                 written[i]['events'].append([(onset-ticks[i])/ppq, pitch, (release-onset)/ppq])
-        result['written'] = written
+        result.update(written=written, ppq=ppq, tempos=tempos)
+        result['quarters'] = [(b-a)/ppq for a,b in zip(ticks,ticks[1:])]
     return result
 
 

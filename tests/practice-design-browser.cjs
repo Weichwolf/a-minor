@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 module.exports=async(browser,base)=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
-  await page.goto(base+'/#/practice/guitar/5/gothic/49');await page.waitForSelector('#repertoire-piece[data-ready]');
+  await page.goto(base+'/#/practice/guitar/5/gothic/49');await page.waitForSelector('#practice-piece[data-ready]');
   const seed=await page.evaluate(()=>{
    const C=AM.practiceComposer;
    for(let seed=0;seed<512;seed++)if(C.focusFor(5,seed,'gothic').guitar==='rhythmChart'){
@@ -11,9 +11,9 @@ module.exports=async(browser,base)=>{
    }
    throw Error('No mixed rhythm-chart row');
   });
-  await page.goto(base+'/#/practice/guitar/5/gothic/'+seed);await page.waitForSelector('#repertoire-piece[data-ready]');
+  await page.goto(base+'/#/practice/guitar/5/gothic/'+seed);await page.waitForSelector('#practice-piece[data-ready]');
   assert(await page.locator('.rhythm-slash').count()>0);assert(await page.locator('.percent-repeat').count()>0);assert(await page.locator('ellipse.head').count()>0);
-  const before=await page.evaluate(()=>({seconds:AM.repertoire.current.sequence.duration,tempo:AM.repertoire.current.piece.tempo,text:document.querySelector('#rep-duration').textContent}));
+  const before=await page.evaluate(()=>({seconds:AM.practicePlayer.current.sequence.duration,tempo:AM.practicePlayer.current.piece.tempo,text:document.querySelector('#rep-duration').textContent}));
   const clock=seconds=>Math.floor(Math.round(seconds)/60)+':'+String(Math.round(seconds)%60).padStart(2,'0');assert(before.text.includes(clock(before.seconds)));
   await page.fill('#rep-tempo',String(before.tempo/2));assert((await page.locator('#rep-duration').innerText()).includes(clock(before.seconds*2)));
   await page.fill('#rep-tempo','');assert(!/NaN|Infinity/.test(await page.locator('#rep-duration').innerText()));

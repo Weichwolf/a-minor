@@ -127,7 +127,7 @@ AM.bookmarks = (() => {
     });
   }
   window.addEventListener?.('storage',e=>{if(e.key!==K)return;loaded=false;load();if(location.hash==='#/bookmarks')document.querySelector('main').innerHTML=page();else{
-    const c=AM.repertoire.current;if(c)bindPiece(document.querySelector('#repertoire-piece'),c.piece,c.instrument,location.hash);
+    const c=AM.practicePlayer.current;if(c)bindPiece(document.querySelector('#practice-piece'),c.piece,c.instrument,location.hash);
   }});
   return{all,find,fromURL,toggle,update,remove,importJSON,exportJSON,exportCSV,validatePiece,bindPiece,page};
 })();
