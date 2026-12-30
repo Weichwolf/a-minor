@@ -7,7 +7,7 @@ body,h1,h2,p{margin:0}main{width:min(93%,1240px);margin:auto}
 .switch button,.tabs button{color:var(--muted);border-color:transparent;background:transparent}
 .switch button[aria-pressed=true],.tabs button[aria-pressed=true]{color:white;background:#303537;border-color:#42484c}
 .dashboard{display:grid;grid-template-columns:clamp(336px,26vw,390px) minmax(0,1fr);gap:16px;align-items:start}
-aside{display:grid;gap:14px}.panel{background:var(--panel);border:1px solid #33383a;border-radius:14px;padding:20px;min-width:0}
+.dashboard aside{display:grid;grid-auto-rows:max-content;gap:14px}.panel{background:var(--panel);border:1px solid #33383a;border-radius:14px;padding:20px;min-width:0}
 #steps{display:flex;gap:5px;margin:16px 0 12px}#steps i{background:var(--edge);height:7px;border-radius:6px;flex:1}#steps i.done,.dot{background:var(--green)}.dot{width:8px;height:8px;border-radius:50%}
 p,small,.caption,.numbers,.volume{color:var(--muted)}small,.hint,.caption{font-size:13px}
 #queue{display:grid;gap:8px;margin-top:15px}
@@ -40,13 +40,15 @@ details{border-top:1px solid var(--edge);padding-top:16px;margin-top:18px;font-s
 
 /* Match the practice player's score and control columns. */
 main:has(.dashboard){width:min(96%,1600px)}
-.dashboard aside{align-content:start;max-height:max(420px,calc(100dvh - 186px));overflow:auto;scrollbar-width:thin}
 .lesson{padding:16px}
 .lesson>.controls{margin:0;display:flex}
 .lesson>.controls button{flex:1;min-height:42px}
 .volume{width:100%;color:var(--ink);font-weight:600}
 .volume input{flex:1}
-.sheet{height:max(420px,calc(100dvh - 186px));min-width:0}
+/* The page scrolls as the controls grow. Long scores scroll inside the sheet. */
+.dashboard .sheet{min-width:0;align-self:stretch;min-height:calc(100dvh - 186px)}
+.dashboard .sheet header{max-height:none}
+.dashboard .sheet :is(#rep-scores,#analysis){flex:1 0 0px;min-height:clamp(380px,35vw,560px)}
 .sheet .between{margin:0 0 6px}
 .sheet h2{font-size:clamp(17px,1.55vw,24px);margin:4px 0 8px}
 .sheet :is(p,.lead,.eyebrow,#why:not(:empty)){color:#43484a;font-size:14px}
@@ -56,10 +58,9 @@ main:has(.dashboard){width:min(96%,1600px)}
   .dashboard{display:flex;flex-direction:column;align-items:stretch;gap:10px}
   .dashboard aside{display:contents}
   .lesson{order:0;padding:12px}
-  .sheet{order:1;height:clamp(380px,62dvh,680px)}
+  .dashboard .sheet{order:1;min-height:0;flex:none}
   .dashboard aside section:not(.lesson){order:2}
   .sheet :is(p,.lead,.eyebrow,#why:not(:empty)){font-size:12px}
-  .sheet header{max-height:46%}
   .volume{flex-basis:100%}
 }
 .login input[name=code]{font:600 24px ui-monospace,monospace;letter-spacing:.25em;text-align:center}
