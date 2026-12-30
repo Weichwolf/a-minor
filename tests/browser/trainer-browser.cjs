@@ -96,10 +96,25 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.equal(await held.count(),0);
     await page.evaluate(()=>{port.state='connected';access.dispatchEvent(new Event('statechange'));});
     await page.evaluate(()=>{
+      // Some drivers never resolve a redundant open on the live display port.
+      port.connection='open';
+      port.open=()=>new Promise(()=>{});
       const original=AM.soundfont.play;
       AM.soundfont.play=async(...args)=>{
         AM.soundfont.play=original;
         await original(...args);
+        const {context,master}=AM.soundfont.engine;
+        const meter=context.createAnalyser();
+        master.connect(meter);
+        const samples=new Float32Array(meter.fftSize);
+        window.clickPeak=0;
+        const read=setInterval(()=>{
+          meter.getFloatTimeDomainData(samples);
+          clickPeak=Math.max(clickPeak,...samples);
+          if(clickPeak>.005||AM.soundfont.currentTime>3){
+            clearInterval(read);master.disconnect(meter);
+          }
+        },15);
         const clicks=AM.midi.decode(args[0]).events.filter(e=>e.data[0]===(144|AM.midi.practiceCountChannel)&&e.data[2]>0).slice(4);
         const timer=setInterval(()=>{
           const target=clicks[0].t+.05;
@@ -113,6 +128,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     async function measure(role,expected){
       const panel=page.locator('.device[data-role='+role+']');
       await panel.locator('.measure').click();
+      await page.waitForFunction(role=>document.querySelector('[data-role='+role+'] .message').innerText.includes('Einzählen'),role);
       await panel.locator('.end').waitFor({state:'hidden'});
       assert(await panel.locator('.apply').isVisible(),await panel.innerText());
       assert.equal(await panel.locator('input').inputValue(),'0');
@@ -123,6 +139,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       await panel.locator('.reset').click();
     }
     await measure('keys',50);
+    assert(await page.evaluate(()=>clickPeak>.005),'MIDI calibration reaches the master output');
     await playNotes([144,69,100]);
     assert.deepEqual(await held.allTextContents(),['A4']);
     await playNotes([128,69,0]);
