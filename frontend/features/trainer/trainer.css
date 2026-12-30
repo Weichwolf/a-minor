@@ -52,7 +52,6 @@ main:has(.dashboard){width:min(96%,1600px)}
 .sheet :is(p,.lead,.eyebrow,#why:not(:empty)){color:#43484a;font-size:14px}
 .sheet .eyebrow{font-size:12px}
 .sheet #sheet{color:#294916;font-size:14px;text-decoration:underline}
-.current-bar{stroke:black;stroke-width:2px}
 @media(max-width:800px){
   .dashboard{display:flex;flex-direction:column;align-items:stretch;gap:10px}
   .dashboard aside{display:contents}
@@ -68,3 +67,6 @@ main:has(.dashboard){width:min(96%,1600px)}
 
 #reset-latency{font-size:13px;padding:6px 9px}
 .entry a{display:block}
+.lesson .rep-mixer label{display:grid;grid-template-columns:6em minmax(0,1fr) 4ch;align-items:center;gap:8px;font-size:14px}
+.lesson .rep-mixer input{min-width:0;width:100%;accent-color:var(--green)}
+.lesson .rep-mixer output{text-align:right}
