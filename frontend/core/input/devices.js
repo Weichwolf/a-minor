@@ -37,31 +37,60 @@ function migrate(user){
 let access;
 async function midiAccess(){
   if(!navigator.requestMIDIAccess)throw Error('Web MIDI unavailable');
-  return access??=await navigator.requestMIDIAccess();
+  return access??=navigator.requestMIDIAccess().catch(error=>{access=null;throw error;});
 }
 const ports=access=>[...access.inputs.values()].filter(p=>p.state==='connected');
 const portFor=(access,id)=>id?ports(access).find(p=>p.id===id):ports(access)[0];
-// The live display and the recorder can share the same open MIDI port.
-const listeners=new Map();
+// A connected MIDI device can still have a closed or pending input port.
+// Display and recording share one explicit open and one message handler.
+const connections=new WeakMap();
+const closing=new WeakMap();
+function closePort(port){
+  if(!port.close)return;
+  const done=port.close().catch(()=>{});
+  closing.set(port,done);
+  done.then(()=>{if(closing.get(port)===done)closing.delete(port);});
+}
 function listen(port,callback){
-  if(!listeners.has(port)){
-    const subscribers=new Set();
-    listeners.set(port,subscribers);
-    port.onmidimessage=event=>{
+  let connection=connections.get(port);
+  if(!connection){
+    connection={subscribers:new Set()};
+    connections.set(port,connection);
+    const current=()=>connections.get(port)===connection;
+    const receive=event=>{
       const [status,p,v]=event.data,type=status>>4,channel=status&15;
       if(![8,9].includes(type)&&!(type===11&&[120,123].includes(p))&&status!==255)return;
-      for(const fn of subscribers)fn({key:channel*128+p,p,v,down:type===9&&v>0,
+      for(const fn of connection.subscribers)fn({key:channel*128+p,p,v,down:type===9&&v>0,
         clear:type===11||status===255,channel:status===255?null:channel,time:event.timeStamp});
     };
+    connection.ready=bounded(async signal=>{
+      const previous=closing.get(port);
+      if(previous)await previous;
+      if(!current()||signal.aborted)return;
+      if(port.connection!=='open')await port.open();
+      if(!current()||signal.aborted){
+        if(!connections.has(port)&&!closing.has(port))closePort(port);
+        return;
+      }
+      if(port.state!=='connected'||port.connection!=='open')throw Error('midiUnavailable');
+      port.onmidimessage=receive;
+    },8000,'midiTimeout').catch(error=>{
+      if(current()){
+        connections.delete(port);
+        closePort(port);
+      }
+      throw error;
+    });
   }
-  const subscribers=listeners.get(port);
-  subscribers.add(callback);
-  return ()=>{
-    subscribers.delete(callback);
-    if(!subscribers.size&&listeners.get(port)===subscribers){
-      listeners.delete(port);port.onmidimessage=null;port.close?.()?.catch(()=>{});
+  connection.subscribers.add(callback);
+  return {ready:connection.ready,close(){
+    connection.subscribers.delete(callback);
+    if(!connection.subscribers.size&&connections.get(port)===connection){
+      connections.delete(port);
+      port.onmidimessage=null;
+      closePort(port);
     }
-  };
+  }};
 }
 function handleNote(held,event,release){
   const {key,clear,channel}=event;
@@ -104,22 +133,10 @@ function recorder(role,monitored){
       source.connect(capture).connect(ctx.destination);
       return id;
     }
-    return bounded(openMidi,8000,'midiTimeout');
-  }
-  async function openMidi(){
-    const midi=portFor(await midiAccess(),choice.id);
+    const midi=portFor(await bounded(midiAccess,8000,'midiTimeout'),choice.id);
     if(closed)return;
     if(!midi)throw Error('midiUnavailable');
-    // Assigning onmidimessage already opens the port for the held-note display.
-    // Avoid a second open request while that listener is active.
-    if(!listeners.has(midi)&&midi.connection!=='open'){
-      await midi.open();
-      if(closed){
-        if(!listeners.has(midi))midi.close?.()?.catch(()=>{});
-        return;
-      }
-    }
-    unsubscribe=listen(midi,event=>{
+    const subscription=listen(midi,event=>{
       if(origin===null)return;
       const t=(Soundfont.currentTime-delay)/rate+(event.time-performance.now())/1000-correction;
       handleNote(held,event,old=>{old.d=Math.max(.001,t-old.t);});
@@ -127,7 +144,9 @@ function recorder(role,monitored){
         const hit={t,p:event.p,v:event.v};hits.push(hit);held.set(event.key,hit);
       }
     });
-    return midi.id||'default';
+    unsubscribe=subscription.close;
+    await subscription.ready;
+    if(!closed)return midi.id||'default';
   }
   function sync(t){origin=ctx.currentTime-t;}
   function begin(countIn,seconds,speed){

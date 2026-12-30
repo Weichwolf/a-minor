@@ -29,7 +29,9 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     const page=await newPage(browser),errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     await page.addInitScript(()=>{
-      const port={id:'test',name:'Keyboard',state:'connected',open:async()=>{}};
+      const port={id:'test',name:'Keyboard',state:'connected',connection:'closed',opens:0,
+        async open(){this.opens++;this.connection='open';},
+        async close(){this.connection='closed';}};
       window.access=new EventTarget();
       access.inputs=new Map([['test',port],['other',{...port,id:'other',name:'Other'}]]);
       Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>access});
@@ -97,7 +99,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.evaluate(()=>{port.state='connected';access.dispatchEvent(new Event('statechange'));});
     await page.evaluate(()=>{
       // Some drivers never resolve a redundant open on the live display port.
-      port.connection='open';
+      if(port.connection!=='open'||!port.opens)throw Error('MIDI display never opened the input');
+      window.openCount=port.opens;
       port.open=()=>new Promise(()=>{});
       const original=AM.soundfont.play;
       AM.soundfont.play=async(...args)=>{
@@ -139,6 +142,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       await panel.locator('.reset').click();
     }
     await measure('keys',50);
+    assert.equal(await page.evaluate(()=>port.opens),await page.evaluate(()=>openCount));
+    assert.match(await page.innerText('.midi-status'),/Keyboard · Anschläge: 12/);
     assert(await page.evaluate(()=>clickPeak>.005),'MIDI calibration reaches the master output');
     await playNotes([144,69,100]);
     assert.deepEqual(await held.allTextContents(),['A4']);

@@ -31,7 +31,7 @@ function card(role){
     <button class="apply" hidden>${tr('Übernehmen','Apply')}</button></div>
     ${guitar?`<div class="tuner"><small>${tr('Stimmgerät','Tuner')} · A4 = 440 Hz</small><br>
       <strong>–</strong><div><i hidden></i></div><small>−50 · · · 0 · · · +50 ct</small></div>`:
-      `<div class="held"><small>${tr('Gehaltene Noten','Held notes')}</small><div class="notes">–</div></div>`}
+      `<div class="held"><small>${tr('Gehaltene Noten','Held notes')}</small><div class="notes">–</div><small class="midi-status"></small></div>`}
     <div class="message" role="status"></div>
   </section>`;
 }
@@ -52,22 +52,29 @@ function page(){
 }
 function midiDisplay(panel,options){
   const notes=panel.querySelector('.notes'),held=new Map();
-  let access,port,unsubscribe,closed=false;
+  const status=panel.querySelector('.midi-status');
+  let access,port,subscription,closed=false;
   const hint=tr('Keyboard verbinden und Eingänge suchen','Connect a keyboard and scan inputs');
   function release(){
-    unsubscribe?.();unsubscribe=null;port=null;held.clear();
+    const previous=subscription;
+    subscription=null;port=null;held.clear();
+    previous?.close();
+    status.textContent='';
     notes.textContent='–';
   }
   function select(){
     if(!access||closed)return;
     const next=D.portFor(access,D.selected('keys').id);
-    if(next&&next===port)return;
+    if(next&&next===port&&subscription)return;
     release();
     if(!next){notes.textContent=hint;return;}
     port=next;
-    unsubscribe=D.listen(port,event=>{
+    let count=0;
+    const summary=()=>{status.textContent=next.name+' · '+tr('Anschläge','Note-ons')+': '+count;};
+    status.textContent=next.name+' · '+tr('Verbinde …','Connecting…');
+    const active=subscription=D.listen(port,event=>{
       D.handleNote(held,event);
-      if(event.down)held.set(event.key,event.p);
+      if(event.down){held.set(event.key,event.p);count++;summary();}
       const pitches=[...new Set(held.values())].sort((a,b)=>a-b);
       notes.replaceChildren(...pitches.map(p=>{
         const tag=document.createElement('b');
@@ -75,12 +82,20 @@ function midiDisplay(panel,options){
       }));
       if(!pitches.length)notes.textContent='–';
     });
+    active.ready.then(()=>{
+      if(active===subscription)summary();
+    },error=>{
+      if(active!==subscription)return;
+      notes.textContent='–';
+      status.textContent=i18n.t(error.message)||i18n.t('midiUnavailable');
+    });
   }
   function update(){
     if(closed)return;
     options(D.ports(access));select();
   }
   async function start(){
+    release();
     try{
       const granted=await D.midiAccess();
       if(closed)return;
@@ -145,6 +160,11 @@ function mount(main){
         const finish=(error,result)=>{
           if(closed)return;
           close();
+          if(!error&&!guitar&&result&&!result.hits.length){
+            message(tr('Keine MIDI-Anschläge im Messzeitraum. Prüfe den Eingang und den Anschlagzähler.',
+              'No MIDI notes during measurement. Check the input and note counter.'));
+            return;
+          }
           const sample=!error&&result&&measure(result.hits,pulse);
           if(!sample){message(tr('Zu wenige gleichmässige Anschläge. Bitte erneut messen.','Not enough steady notes. Please try again.'));return;}
           message(sample.count+'/12 · '+tr('Versatz','Offset')+' '+sample.center+' ms · Jitter '+sample.jitter+' ms');

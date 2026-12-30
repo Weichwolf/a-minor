@@ -25,3 +25,4 @@
 .held{background:var(--bg);border-radius:10px;text-align:center;padding:16px;min-height:132px}
 .notes{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:7px;min-height:66px;color:var(--muted)}
 .notes b{color:var(--green);font-size:1.2rem;background:#283122;border:1px solid #53633f;padding:5px 11px;border-radius:8px}
+.midi-status{display:block;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
