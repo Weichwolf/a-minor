@@ -71,6 +71,29 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.equal(await page.locator('#rep-scores .score .staff').count(),10);
     assert.equal(await page.locator('#rep-scores .current-bar').count(),1);
     assert.equal(await page.locator(".rep-mixer [data-mix]").count(),4);
+    // Short viewports scroll the page instead of clipping the controls or score.
+    await page.click('.lesson summary');
+    for(const [width,height] of [[1440,940],[1280,540],[1024,600],[820,450],[740,375],[390,844],[320,520]]){
+      await page.setViewportSize({width,height});
+      const layout=await page.evaluate(()=>{
+        const panel=document.querySelector('#rep-scores');
+        const row=panel.querySelector('.scorewrap');
+        const boxes=document.querySelectorAll('.dashboard aside, .dashboard aside section, .sheet header');
+        return {
+          fullWidth:document.documentElement.scrollWidth<=innerWidth,
+          unclipped:[...boxes].every(el=>el.scrollHeight<=el.clientHeight+1),
+          firstRow:panel.clientHeight>=row.offsetHeight+24
+        };
+      });
+      assert.deepEqual(layout,{fullWidth:true,unclipped:true,firstRow:true},width+'x'+height);
+    }
+    await page.setViewportSize({width:1280,height:800});
+    await page.click('.lesson summary');
+    await page.evaluate(()=>document.documentElement.requestFullscreen());
+    await page.locator('nav.top').waitFor({state:'hidden'});
+    assert(await page.isVisible('#play'));
+    await page.evaluate(()=>document.exitFullscreen());
+    await page.locator('nav.top').waitFor({state:'visible'});
     await page.click('#analysis-view');
     assert(await page.isVisible('#analysis'));
     await page.click('#staff-view');

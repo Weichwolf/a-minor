@@ -42,3 +42,6 @@ h2{font-size:19px}
   .top .links{gap:0}
   .links a{padding-inline:2px;font-size:clamp(10px,2.85vw,12px)}
 }
+@media (display-mode: fullscreen){
+  nav.top{display:none}
+}
