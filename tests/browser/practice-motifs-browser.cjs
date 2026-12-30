@@ -1,6 +1,7 @@
+const newPage=require('../fixtures/page.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 module.exports=async(browser,base)=>{
- const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage(),errors=[];
+ const context=await browser.newContext({viewport:{width:390,height:844}}),page=await newPage(context),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(base+'/#/practice/keys/3/rock/11');await page.waitForSelector('#practice-piece[data-ready]');

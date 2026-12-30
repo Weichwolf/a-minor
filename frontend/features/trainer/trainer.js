@@ -1,7 +1,18 @@
+import {generated} from '../../core/generator/drill.js';
+import {prepare} from '../../core/performance/sequence.js';
+import {replay} from '../../core/performance/replay.js';
+import AudioSettings from '../../core/audio/playback.js';
+import i18n from '../../i18n/i18n.js';
+import Devices from '../../core/input/devices.js';
+import Midi from '../../core/music/midi.js';
+import Session from '../../core/performance/session.js';
+import ScoreSheet from '../../core/notation/sheet.js';
+import MidiScore from '../../core/notation/midi-score.js';
+
 (() => {
-  const $=id=>document.getElementById(id), E=AM.performance;
+  const $=id=>document.getElementById(id), E=Session;
   const store=window.localStorage, csrf=document.querySelector('[name=csrfmiddlewaretoken]').value;
-  AM.inputs.migrate($('board').dataset.user);
+  Devices.migrate($('board').dataset.user);
   let role=store.getItem('trainer-role')==='guitar'?'guitar':'keys';
   let plan,task,music,segment,run=0,selection=0;
   let pending=false,busy=false,showPast=false,selected=null;
@@ -48,17 +59,17 @@
     disable();
   }
   let scoreRows=[],activeBar=-1,displayTime=0;
-  const views=AM.scoreSheet.views(document,'de',()=>{
+  const views=ScoreSheet.views(document,'de',()=>{
     if(segment){activeBar=-1;followScore(displayTime);}
   });
   function engrave(){
     const panel=$('rep-scores');
     views.display(true);
     try{
-      const sections=AM.trainingScore.sections(music,task,role);
+      const sections=MidiScore.sections(music,task,role);
       panel.innerHTML=sections.map(s=>'<div class="rep-section">'+
         '<div class="scorewrap"><div class="svg"></div></div>'.repeat(Math.ceil(s.bars.length/4))+'</div>').join('');
-      AM.scoreSheet.render(panel,sections,role,music);
+      ScoreSheet.render(panel,sections,role,music);
       panel.querySelectorAll('.rep-section').forEach((block,i)=>{
         const rows=block.querySelectorAll('.scorewrap');
         sections[i].bars.forEach((_,j)=>scoreRows.push({row:rows[Math.floor(j/4)],bar:j}));
@@ -81,7 +92,7 @@
     activeBar=index;
     row.classList.add('playing-row');
     const panel=$('rep-scores');
-    AM.scoreSheet.follow(panel,row,bar);
+    ScoreSheet.follow(panel,row,bar);
     panel.querySelector('.current-bar')?.remove();
     const svg=row.querySelector('svg'),lines=svg.querySelectorAll('line.bar'),local=bar%4;
     const x=local?lines[local-1].x1.baseVal.value:0;
@@ -108,9 +119,9 @@
       label:`Bestwert · ${run.task.piece?label(run.task):'Techniktraining'} · ${run.grade} % · Tempo ${run.task.speed} % · ${run.date}`,
       open(){
         if(!run.take)return {result:{...run.result,grade:run.grade}};
-        const data=run.task.piece?music:E.generated(run.task,role);
-        const sequence=E.prepare(data,run.task,role,false);
-        const result=E.replay(run.take,sequence);
+        const data=run.task.piece?music:generated(run.task,role);
+        const sequence=prepare(data,run.task,role,false);
+        const result=replay(run.take,sequence);
         return {result,role,bars:timeline(data,run.task,sequence)};
       }
     })));
@@ -138,13 +149,13 @@
       t.whole?'Verbinde die Abschnitte und halte den Puls bis zum Schluss. Ab 90 % im Originaltempo folgt die Wiederholung an einem anderen Tag.':
       'Höre zuerst zu, dann übernimm deine Stimme. Ab 85 % mit mindestens 80 % je Wert steigt das Tempo oder die nächste Passage beginnt.');
     try{
-      const data=t.piece?await api(t.piece+'/music'):E.generated(t,role);
+      const data=t.piece?await api(t.piece+'/music'):generated(t,role);
       if(ticket!==selection)return;
-      music=data;segment=E.prepare(data,t,role,false);
+      music=data;segment=prepare(data,t,role,false);
       if(!segment.targets.length)throw Error('In diesem Abschnitt fehlen Noten.');
       if(t.whole&&t.source==='Gigajam')$('advice').append(' Dein bester Durchlauf wird als Gigajam-Datei gespeichert.');
       if(!t.piece){
-        text('advice',(t.focus==='pitch'?'Treffsicherheit':'Timing')+' · '+AM.i18n.t('focus_'+t.skill));
+        text('advice',(t.focus==='pitch'?'Treffsicherheit':'Timing')+' · '+i18n.t('focus_'+t.skill));
         text('position','Abschnitt '+data.section+' · Takt '+data.score.startBar+'–'+(data.score.startBar+3));
       }
       if(t.pdf||data.link){
@@ -165,7 +176,7 @@
     const ticket=++selection;
     $('board').hidden=true;notice();
     try{
-      const [state]=await Promise.all([api('plan'),AM.i18n.ready]);
+      const [state]=await Promise.all([api('plan'),i18n.ready]);
       if(ticket!==selection)return;
       plan=state;
       $('board').hidden=false;
@@ -184,7 +195,7 @@
     notice();busy=true;disable();
     const ticket=++run,guitar=role==='guitar';
     try{
-      const sequence=listen?E.prepare(music,task,role,true):segment;
+      const sequence=listen?prepare(music,task,role,true):segment;
       const {bytes,delay,pulse,length,targets}=sequence;
       if(!$('staff-view').disabled)views.display(true);
       followScore(0);
@@ -205,14 +216,14 @@
         text('feedback',t<0?'Einzählen · '+Math.ceil(-t/pulse):
           (listen?'Anhören':guitar?'Audioeingang':'MIDI · '+count+' Töne')+' · Takt '+((music.score?.startBar??task.start+1)+bar));
       };
-      const {levels}=AM.audio.mixSettings(role);
-      levels[AM.midi.channels[role]]=listen?1:0;
+      const {levels}=AudioSettings.mixSettings(role);
+      levels[Midi.channels[role]]=listen?1:0;
       await E.play({bytes,delay,length,targets,grid:sequence.grid,levels,role:listen?null:role,
         onEnd:finish,onTick:animate});
     }catch(e){
       if(ticket!==run)return;
       stop();
-      notice(AM.i18n.t(e.message)||e.message||'Eingang nicht verfügbar.');
+      notice(i18n.t(e.message)||e.message||'Eingang nicht verfügbar.');
     }
   }
   async function save(result){
@@ -243,7 +254,7 @@
     if(!e.target.dataset.role||busy||pending)return;
     role=e.target.dataset.role;store.setItem('trainer-role',role);load();
   };
-  AM.audio.bindMaster($('master'));
+  AudioSettings.bindMaster($('master'));
   $('queue').onclick=e=>{
     const el=e.target.closest('[data-queue]');
     if(!el)return;

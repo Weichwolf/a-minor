@@ -1,8 +1,33 @@
-const fs=require('node:fs'),vm=require('node:vm');
-module.exports=(savedStorage=[])=>{
- const storage=new Map(savedStorage),c=vm.createContext({console,TextEncoder,TextDecoder,Uint8Array,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},location:{href:'https://a-minor.ch/'},crypto:{getRandomValues:a=>{a[0]=77;return a;}}});c.window=c;
- for(const name of ["core/music/music", "core/notation/glyphs", "core/notation/notation", "core/music/midi", "core/generator/generator", "core/generator/rhythm", "core/generator/patterns", "core/generator/curriculum", "core/generator/design", "core/generator/motifs", "core/generator/recipes", "core/generator/phrasing", "core/generator/composer", "features/practice/info", "features/bookmarks/bookmarks", "features/practice/practice"])vm.runInContext(fs.readFileSync('frontend/'+name+'.js','utf8'),c);
- c.AM.i18n={t:k=>JSON.parse(fs.readFileSync('frontend/i18n/de.json')).ui[k]};c.AM.storage=storage;return c.AM;
+const createBookmarks = require('../../frontend/features/bookmarks/bookmarks.js').default;
+const createPractice = require('../../frontend/features/practice/practice.js').default;
+const modules = {
+  glyphs: require('../../frontend/core/notation/glyphs.js').default,
+  i18n: require('../../frontend/i18n/i18n.js').default,
+  midi: require('../../frontend/core/music/midi.js').default,
+  music: require('../../frontend/core/music/music.js').default,
+  notation: require('../../frontend/core/notation/notation.js').default,
+  practiceComposer: require('../../frontend/core/generator/composer.js').default,
+  practiceCurriculum: require('../../frontend/core/generator/curriculum.js').default,
+  practiceDesign: require('../../frontend/core/generator/design.js').default,
+  practiceGenerator: require('../../frontend/core/generator/generator.js').default,
+  practiceInfo: require('../../frontend/components/piece/info.js').default,
+  practiceMotifs: require('../../frontend/core/generator/motifs.js').default,
+  practicePatterns: require('../../frontend/core/generator/patterns.js').default,
+  practicePhrasing: require('../../frontend/core/generator/phrasing.js').default,
+  practiceRecipes: require('../../frontend/core/generator/recipes.js').default,
+  practiceRhythm: require('../../frontend/core/generator/rhythm.js').default,
+  trainingScore: require('../../frontend/core/notation/midi-score.js').default,
+};
+
+module.exports = (savedStorage=[]) => {
+  const storage=new Map(savedStorage);
+  const local={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
+  const bookmarks=createBookmarks(()=>null,local);
+  const practiceComposer={...modules.practiceComposer};
+  const practice=createPractice(bookmarks,local,practiceComposer);
+  const dictionary=require('../../frontend/i18n/de.json').ui;
+  modules.i18n.t=k=>dictionary[k];
+  return {...modules,practiceComposer,storage,bookmarks,practice};
 };
 module.exports.plain=x=>JSON.parse(JSON.stringify(x));
 

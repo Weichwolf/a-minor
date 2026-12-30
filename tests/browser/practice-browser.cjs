@@ -1,6 +1,7 @@
+const newPage=require('../fixtures/page.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 module.exports=async(browser,base)=>{
- const context=await browser.newContext({viewport:{width:1920,height:1200}}),page=await context.newPage(),errors=[],pdfRequests=[];let popups=0;
+ const context=await browser.newContext({viewport:{width:1920,height:1200}}),page=await newPage(context),errors=[],pdfRequests=[];let popups=0;
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().includes('/assets/vendor/pdfmake/'))pdfRequests.push(r.url());});
  page.on('dialog',async d=>{errors.push('Unexpected '+d.type());await d.dismiss();});context.on('page',()=>popups++);
  const ready=()=>page.waitForSelector('#practice-piece[data-ready]');
@@ -89,7 +90,7 @@ module.exports=async(browser,base)=>{
   const jsonDownload=page.waitForEvent('download');await page.click('#bookmarks-json');const jsonFile=await jsonDownload,backup=fs.readFileSync(await jsonFile.path());
   assert.equal(JSON.parse(backup).bookmarks[0].piece.sections.length,saved[0].piece.sections.length);assert(JSON.parse(backup).bookmarks[0].analysis.progressions.length);
   const csvDownload=page.waitForEvent('download');await page.click('#bookmarks-csv');const csvFile=await csvDownload;assert(fs.readFileSync(await csvFile.path(),'utf8').includes('Schöner Bass'));
-  const fresh=await browser.newContext(),other=await fresh.newPage();await other.goto(base+'/#/bookmarks');await other.waitForSelector('#bookmarks-import',{state:'attached'});
+  const fresh=await browser.newContext(),other=await newPage(fresh);await other.goto(base+'/#/bookmarks');await other.waitForSelector('#bookmarks-import',{state:'attached'});
   await other.setInputFiles('#bookmarks-import',{name:'backup.json',mimeType:'application/json',buffer:backup});await other.waitForSelector('.bookmark-card');assert.deepEqual(await other.evaluate(()=>AM.bookmarks.all()),saved);
   await other.setInputFiles('#bookmarks-import',{name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"schema":"wrong"}')});await other.waitForFunction(()=>document.querySelector('#bookmarks-status').textContent.includes('JSON'));assert.deepEqual(await other.evaluate(()=>AM.bookmarks.all()),saved);
   await other.evaluate(()=>AM.practiceComposer.generate=()=>{throw Error('Generator changed');});await other.click('.bookmark-open');await other.waitForSelector('#practice-piece[data-ready]');assert.deepEqual(await other.evaluate(()=>[...AM.practicePlayer.current.bytes]),original.bytes,'saved score opens without regenerating');await other.selectOption('#rep-part',await other.locator('#rep-part option').first().getAttribute('value'));await other.waitForFunction(()=>AM.practicePlayer.current?.instrument==='guitar'&&document.querySelector('#practice-piece[data-ready]'));assert.deepEqual(await other.evaluate(()=>[...AM.practicePlayer.current.bytes]),original.bytes,'switching instruments preserves the complete saved composition');await fresh.close();

@@ -1,10 +1,10 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm');
 const AM=require('../fixtures/practice-fixture.cjs')();
-vm.runInNewContext(fs.readFileSync('frontend/core/performance/session.js','utf8'),{AM});
-vm.runInNewContext(fs.readFileSync('frontend/core/notation/midi-score.js','utf8'),{AM});
-const {pitch,compare,analyze,prepare,generated}=AM.performance;
+const {pitch,analyze}=require('../../frontend/core/input/pitch.js');
+const {compare}=require('../../frontend/core/performance/scoring.js');
+const {prepare}=require('../../frontend/core/performance/sequence.js');
+const {generated}=require('../../frontend/core/generator/drill.js');
 
 test('MIDI chords, wrong pitches, late entries, misses and extra attacks',()=>{
   const expected=[{t:0,p:60,bar:3},{t:0,p:64,bar:3},{t:1,p:67,bar:4}];
@@ -61,7 +61,7 @@ test('imported passages preserve chords, triplets, rests, ties and measure numbe
 });
 
 test('calibration uses four lead-in and twelve measured clicks, rejects noisy takes',()=>{
-  const {clickTest,measure}=AM.performance;
+  const {clickTest,measure}=require('../../frontend/core/input/calibration.js');
   const {bytes,pulse,delay}=clickTest('keys');
   assert.equal(delay,3);
   const clicks=AM.midi.decode(bytes).events.filter(e=>e.data[0]===(144|AM.midi.practiceCountChannel)&&e.data[2]>0);

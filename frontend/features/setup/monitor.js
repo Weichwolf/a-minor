@@ -1,8 +1,13 @@
+import AudioSettings from '../../core/audio/playback.js';
+import Devices from '../../core/input/devices.js';
+import Music from '../../core/music/music.js';
+import {frequency} from '../../core/input/pitch.js';
+
 // One analyser per audio input. Only the selected one needs pitch detection.
-AM.inputMonitor=(panel,options,tr)=>{
+export default (panel,options,tr)=>{
   const $=s=>panel.querySelector(s),select=$('[data-role=guitar] select'),list=$('.meters'),hint=$('.monitor-status');
   const tuner=$('.tuner'),needle=$('.tuner i'),note=$('.tuner strong');
-  const ctx=AM.audio.get(), devices=navigator.mediaDevices;
+  const ctx=AudioSettings.get(), devices=navigator.mediaDevices;
   let generation=0,timer,inputs=[],defaultId='',debounce;
   const selected=()=>select.value||defaultId;
   const release=stream=>stream?.getTracks().forEach(track=>track.stop());
@@ -13,7 +18,7 @@ AM.inputMonitor=(panel,options,tr)=>{
     const midi=69+12*Math.log2(hz/440),n=Math.round(midi),cents=Math.round(100*(midi-n));
     needle.style.left=(50+cents)+'%';
     tuner.classList.toggle('in-tune',Math.abs(cents)<=5);
-    note.textContent=AM.music.name(n)+' · '+hz.toFixed(1)+' Hz · '+(cents>0?'+':'')+cents+' ct';
+    note.textContent=Music.name(n)+' · '+hz.toFixed(1)+' Hz · '+(cents>0?'+':'')+cents+' ct';
   }
   function update(){
     let hz=null;
@@ -28,7 +33,7 @@ AM.inputMonitor=(panel,options,tr)=>{
       const db=20*Math.log10(input.peak);
       input.bar.style.transform='scaleX('+Math.min(1,Math.max(0,1+db/60))+')';
       input.label.textContent=db< -60?'−∞ dB':Math.round(db)+' dB';
-      if(active&&peak>.005)hz=AM.performance.frequency(data,ctx.sampleRate);
+      if(active&&peak>.005)hz=frequency(data,ctx.sampleRate);
     }
     tune(hz);
   }
@@ -60,7 +65,7 @@ AM.inputMonitor=(panel,options,tr)=>{
       let items=await devices.enumerateDevices();
       if(token!==generation)return;
       if(!items.some(d=>d.kind==='audioinput'&&d.deviceId&&d.label)){
-        granted=await AM.inputs.microphone('');
+        granted=await Devices.microphone('');
         if(token!==generation)return;
         items=await devices.enumerateDevices();
       }
@@ -88,7 +93,7 @@ AM.inputMonitor=(panel,options,tr)=>{
         if(token!==generation)return;
         try{
           if(granted&&input.id===grantedId){input.stream=granted;granted=null;}
-          else input.stream=await AM.inputs.microphone(input.id);
+          else input.stream=await Devices.microphone(input.id);
           if(token!==generation){release(input.stream);return;}
           input.source=ctx.createMediaStreamSource(input.stream);
           const analyser=ctx.createAnalyser();

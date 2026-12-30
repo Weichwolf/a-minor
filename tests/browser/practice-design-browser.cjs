@@ -1,6 +1,7 @@
+const newPage=require('../fixtures/page.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 module.exports=async(browser,base)=>{
- const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const context=await browser.newContext(),page=await newPage(context),errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(base+'/#/practice/guitar/5/gothic/49');await page.waitForSelector('#practice-piece[data-ready]');
   const seed=await page.evaluate(()=>{

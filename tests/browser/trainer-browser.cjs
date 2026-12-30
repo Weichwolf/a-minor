@@ -1,3 +1,4 @@
+const newPage=require('../fixtures/page.cjs');
 // Run with a Python environment containing requirements.txt on PATH.
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
@@ -25,8 +26,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     });
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
       args:['--no-sandbox','--disable-audio-output']});
-    const page=await browser.newPage(),errors=[];
-    page.on('pageerror',e=>errors.push(e.message));
+    const page=await newPage(browser),errors=[];
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     await page.addInitScript(()=>{
       const port={id:'test',name:'Keyboard',state:'connected',open:async()=>{}};
       window.access=new EventTarget();
