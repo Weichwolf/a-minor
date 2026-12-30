@@ -10,6 +10,8 @@
     "fretboard": "Fretboard",
     "listen": "▶ Listen",
     "save": "Save",
+    "midiTimeout": "MIDI input timed out. Reconnect your device and scan inputs.",
+    "midiUnavailable": "No MIDI input. Check your MIDI settings.",
     "silentCalibration": "Turn up the master volume to hear the clicks.",
     "evaluateInput": "Evaluate practice",
     "hitRate": "accuracy",

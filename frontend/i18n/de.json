@@ -10,6 +10,8 @@
     "fretboard": "Griffbrett",
     "listen": "▶ Anhören",
     "save": "Eintragen",
+    "midiTimeout": "MIDI-Eingang reagiert nicht. Gerät neu verbinden und Eingänge suchen.",
+    "midiUnavailable": "Kein MIDI-Eingang. Bitte unter MIDI prüfen.",
     "silentCalibration": "Master-Lautstärke aufdrehen, um die Klicks zu hören.",
     "evaluateInput": "Mitspielen auswerten",
     "hitRate": "Treffer",

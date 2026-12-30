@@ -1,3 +1,4 @@
+import {bounded} from '../bounded.js';
 import Midi from '../music/midi.js';
 
 import {get as getContext} from './context.js';
@@ -5,17 +6,6 @@ import {get as getContext} from './context.js';
 let loading, engine, generation=0, masterLevel=1;
 const {practiceCountChannel}=Midi;
 const roles=Object.fromEntries(Object.entries(Midi.channels).map(([role,ch])=>[ch,role]));
-// Web Audio startup and worklet messages can also stall after the download.
-async function bounded(task,ms=30000){
-  const controller=new AbortController();
-  let timer;
-  const timeout=new Promise((_,reject)=>{
-    timer=setTimeout(()=>reject(Error('soundfontTimeout')),ms);
-  });
-  try{return await Promise.race([task(controller.signal),timeout]);}
-  catch(error){controller.abort();throw error;}
-  finally{clearTimeout(timer);}
-}
 async function fetchBank(signal){
   const response=await fetch('assets/soundfont/FluidR3-practice.sf3',{signal});
   if(!response.ok)throw Error('soundfontLoadError');
@@ -55,7 +45,7 @@ async function ready() {
     synth.connectChannel(practice.countIn,practiceCountChannel);
     return {practicePresets:mixGraph.practicePresets,context,synth,gain,master,practice,limiter,peakCeiling,
       sequencer,MIDI:core.BasicMIDI,drumGain};
-  }).then(value=>engine=value).catch(error=>{loading=null;throw error;});
+  },30000,'soundfontTimeout').then(value=>engine=value).catch(error=>{loading=null;throw error;});
   return loading;
 }
 function mix(levels={}, smooth=true) {
@@ -93,7 +83,7 @@ async function play(bytes,{loop=false,loopStart=0,rate=1,levels={},master=1,prac
   if(!Number.isFinite(rate)||rate<=0||rate>8)throw Error('Invalid playback rate');
   stop();setMaster(master);const run=generation,e=await ready();if(run!==generation)return;
   const decoded=Midi.decode(bytes);
-  if(e.context.state!=='running')await bounded(()=>e.context.resume(),8000);
+  if(e.context.state!=='running')await bounded(()=>e.context.resume(),8000,'soundfontTimeout');
   if(run!==generation)return;
   e.synth.stopAll(true);
   const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),parsed=e.MIDI.fromArrayBuffer(buffer,'a-minor.mid');

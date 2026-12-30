@@ -131,6 +131,8 @@ function mount(main){
         end.hidden=!value;end.disabled=false;
       };
       lock(true);refresh();
+      message(guitar?tr('Audio wird vorbereitet …','Preparing audio…'):
+        tr('MIDI und Wiedergabe werden vorbereitet …','Preparing MIDI and playback…'));
       function close(){
         if(closed)return;
         closed=true;cancel=null;

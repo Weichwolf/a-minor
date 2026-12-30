@@ -1,3 +1,4 @@
+import {bounded} from '../bounded.js';
 import AudioSettings from '../audio/playback.js';
 import Soundfont from '../audio/soundfont.js';
 
@@ -103,9 +104,21 @@ function recorder(role,monitored){
       source.connect(capture).connect(ctx.destination);
       return id;
     }
+    return bounded(openMidi,8000,'midiTimeout');
+  }
+  async function openMidi(){
     const midi=portFor(await midiAccess(),choice.id);
     if(closed)return;
-    if(!midi)throw Error('Kein MIDI-Eingang. Bitte unter MIDI prüfen.');
+    if(!midi)throw Error('midiUnavailable');
+    // Assigning onmidimessage already opens the port for the held-note display.
+    // Avoid a second open request while that listener is active.
+    if(!listeners.has(midi)&&midi.connection!=='open'){
+      await midi.open();
+      if(closed){
+        if(!listeners.has(midi))midi.close?.()?.catch(()=>{});
+        return;
+      }
+    }
     unsubscribe=listen(midi,event=>{
       if(origin===null)return;
       const t=(Soundfont.currentTime-delay)/rate+(event.time-performance.now())/1000-correction;
@@ -114,8 +127,6 @@ function recorder(role,monitored){
         const hit={t,p:event.p,v:event.v};hits.push(hit);held.set(event.key,hit);
       }
     });
-    await midi.open();
-    if(closed)return;
     return midi.id||'default';
   }
   function sync(t){origin=ctx.currentTime-t;}
