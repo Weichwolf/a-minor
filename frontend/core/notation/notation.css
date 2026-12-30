@@ -56,3 +56,4 @@
 .sheet #display button[aria-pressed=true]{color:white;background:#303537}
 #analysis .analysis-run{margin:0 0 8px;max-width:100%;font-size:13px;font-weight:600;color:#294536}
 #analysis select.analysis-run{width:100%;background:#fff;border:1px solid #c9d4cd;color-scheme:light}
+.current-bar{stroke:black;stroke-width:2px}
