@@ -35,6 +35,7 @@
   body:has(.practice-piece){display:flex;flex-direction:column;height:100dvh}
   body:has(.practice-piece) footer{border:0;padding:0 2vw 8px;font-size:12px;margin:0}
   main:has(.practice-piece){width:100%;min-height:0;flex:1;padding:16px 2vw 8px}
+  .practice-form{font-weight:400}
   .practice-piece{display:grid;grid-template-columns:clamp(336px,26vw,390px) minmax(0,1fr);gap:16px;height:100%;grid-template-rows:minmax(0,1fr)}
   .practice-piece .rep-player{border:1px solid var(--line);background:var(--card);padding:0 16px 14px;margin:0;font-size:14px;overflow:auto;scrollbar-width:thin;scroll-padding-top:130px}
   .practice-piece :is(select,button,input[type=number]){min-height:36px;padding:6px 9px;text-overflow:ellipsis}
