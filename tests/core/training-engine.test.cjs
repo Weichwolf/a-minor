@@ -206,3 +206,19 @@ test('G2 D3 rejects a brief B3 resonance and ambiguous partials but keeps a sust
     assert.equal(compare(targets,targets.concat({p:59,t:0,d:.5})).extra,1);
   }
 });
+
+test('every trainer technique resolves at its own grade with a playable focus',()=>{
+  const transfer=require('../../frontend/core/generator/transfer.json');
+  for(const [role,grades] of Object.entries(transfer))grades.forEach((axes,grade)=>{
+    for(const skill of Object.values(axes).flat()){
+      assert(AM.practiceComposer.profiles[grade].skills[role].includes(skill),skill);
+      const task={grade,skill,technique:true,seed:12345,start:0,end:4,speed:80};
+      const music=generated(task,role);
+      const notes=prepare(music,task,role,false).targets;
+      assert(notes.length,skill);
+      const sizes=[...new Set(notes.map(n=>n.t))].map(t=>notes.filter(n=>n.t===t).length);
+      if(role==='guitar'&&grade<2)assert(sizes.every(n=>n===2));
+      if(skill==='rightTriads')assert(sizes.some(n=>n>=3));
+    }
+  });
+});

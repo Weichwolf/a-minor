@@ -82,13 +82,15 @@ def submit(request, role):
         if data['version'] != state['version'] or data['day'] != state['day']:
             return JsonResponse({'error':'Plan wurde aktualisiert. Bitte neu laden.'},status=409)
         task = next(t for t in state['tasks']+state['library'] if t['piece']==data['piece'])
+        if 'block' not in task:
+            task = dict(task, block='full' if task['whole'] else 'study')
         result = {k:data[k] for k in ('pitch','timing','worst','missed','extra','offset')}
         for field, low, high in [('pitch',0,100),('timing',0,100),('worst',task['start'],task['end']-1),
                                  ('missed',0,100000),('extra',0,100000),('offset',-1000,1000)]:
             value = result[field]
             if type(value) is not int or not low<=value<=high:
                 raise ValueError(field)
-        for field, low, high in [('correction', -500, 500), ('jitter', 0, 480), ('grade', 0, 100)]:
+        for field, low, high in [('correction', -500, 500), ('jitter', 0, 480), ('grade', 0, 100), ('seconds', 1, 10800)]:
             if field in data:
                 if type(data[field]) is not int or not low <= data[field] <= high:
                     raise ValueError(field)

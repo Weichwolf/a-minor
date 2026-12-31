@@ -144,7 +144,8 @@ def metadata(path, collection):
         if not ns:
             continue
         bars = music['bars']
-        sections = sorted({(bisect.bisect_right(bars, n[0])-1)//4*4 for n in ns})
+        played = sorted({bisect.bisect_right(bars, n[0])-1 for n in ns})
+        sections = sorted({bar//4*4 for bar in played})
         if collection == 'Gigajam':
             pattern = r' Piano\.pdf$' if role == 'keys' else r'(?<!Bass) Guitar\.pdf$'
             pdf = next((str(p.relative_to(folder)) for p in path.parent.iterdir()
@@ -159,6 +160,6 @@ def metadata(path, collection):
         movement = sum(min(12,abs(a[1]-b[1])) for a,b in zip(attacks,attacks[1:]))
         parts[role] = dict(attacks=round(len(attacks)/seconds, 2),
                            movement=round((movement + 3*(len(ns)-len(attacks)))/len(attacks), 2),
-                           sections=sections, bars=len(bars)-1, pdf=pdf, channels=mapping,
+                           played=played, sections=sections, bars=len(bars)-1, pdf=pdf, channels=mapping,
                            density=round(len(ns)/seconds, 2))
     return dict(collection=collection, title=title, grade=grade, path=str(rel), parts=parts, active=True)

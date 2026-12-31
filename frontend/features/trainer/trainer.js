@@ -1,3 +1,4 @@
+import {level,progress} from './progress.js';
 import {instrumentTitle} from '../../i18n/instruments.js';
 import {escapeMarkup as esc} from '../../core/escape.js';
 import {generated} from '../../core/generator/drill.js';
@@ -18,9 +19,9 @@ import MidiScore from '../../core/notation/midi-score.js';
   const url=path=>'/training/'+role+'/'+path+'/';
   const text=(id,value)=>$(id).textContent=value;
   const label=t=>t.whole?'Ganzes Stück':'Takt '+(t.start+1)+(t.end>t.start+1?'–'+t.end:'');
-  const kind=t=>!t.piece?'Transfer':t.due?'Wiederholung':t.whole?'Durchlauf':'Passage';
-  const level=g=>g?'Grade '+g:'Debut';
-  const rank=t=>t.passes>=3?'Sicher':t.passes?'Festigen':t.whole?'Durchlauf':(t.section+' / '+t.total+' Passagen');
+  const kind=t=>({bridge:'Übergang',pair:'Verbindung',repair:'Schwachstelle'})[t.stage]||
+    (t.block==='warmup'?'Einspielen':!t.piece?'Transfer':t.due===0?'Wiederholung':t.whole?'Durchlauf':'Passage');
+  const rank=t=>t.secure?'Sicher':t.passes?'Festigen':t.whole?'Durchlauf':(t.section+' / '+t.total+' Passagen');
   function notice(message=''){
     $('notice').hidden=!message;text('notice',message);
   }
@@ -31,18 +32,14 @@ import MidiScore from '../../core/notation/midi-score.js';
   }
   function disable(){
     const locked=player.busy||pending;
-    for(const node of document.querySelectorAll('#roles button,#queue button,#rows button'))node.disabled=locked;
+    for(const node of document.querySelectorAll('#views button,#roles button,#queue button,#rows button'))node.disabled=locked;
     for(const id of ['play','listen']){
       $(id).hidden=player.busy||!$('result').hidden;$(id).disabled=!music||locked;
     }
     $('stop').hidden=!player.busy;
   }
   function dashboard(){
-    text('goal',plan.done+' / '+plan.goal);
-    text('streak',plan.streak?(plan.streak===1?'1 Übetag':plan.streak+' Tage in Folge'):'');
-    $('steps').innerHTML=Array.from({length:plan.goal},(_,i)=>'<i class="'+(i<plan.done?'done':'')+'"></i>').join('');
-    text('guidance',plan.done>=plan.goal?'Tagesziel erreicht. Gönn dir eine Pause. Morgen wartet dein nächster Plan.':
-      'Noch '+(plan.goal-plan.done)+' Durchgänge. Nach jedem Versuch passt sich der Plan an.');
+    progress(plan);
     for(const metric of ['pitch','timing'])text(metric,plan.averages[metric]===null?'–':plan.averages[metric]+' %');
     $('queue').innerHTML=plan.tasks.map((t,i)=>`<button class="task ${selected===t?'selected':''}" data-queue="${i}"><b>0${i+1}</b><span>${esc(t.title)}</span><small>${kind(t)} · ${t.speed} %</small></button>`).join('');
     rows();
@@ -52,7 +49,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     $('grade').hidden=showPast;
     const items=showPast?plan.history.map(({task:t,date,score,result})=>
       `<div class="entry"><span>${esc(t.title)} · ${label(t)}</span><small>${date}</small><small>${t.speed} % Tempo · ${result.pitch} % Treffer · ${result.timing} % Timing${result.jitter!=null?' · Jitter '+result.jitter+' ms':''}${result.correction!=null?' · Nulllinie '+result.correction+' ms':''}</small><strong>${score} %</strong></div>`):
-      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${t.source} · ${rank(t)} ${download(t)}</small><small>${t.due?'Wiederholen ab '+t.due:label(t)}</small><button data-pick="${i}">Üben →</button></div>`);
+      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${t.source} · ${rank(t)} ${download(t)}</small><small>${t.due===0?'Heute wiederholen':t.due?'In '+t.due+' Übungstagen':label(t)}</small><button data-pick="${i}">Üben →</button></div>`);
     $('rows').innerHTML=items.join('')||'<p>Hier sind noch keine Einträge.</p>';
     disable();
   }
@@ -108,14 +105,14 @@ import MidiScore from '../../core/notation/midi-score.js';
     const last=plan.history.find(a=>a.task.piece===t.piece);
     const weakness=plan.weak==='pitch'?'Tonwechsel':'Einsätze';
     const tip=!t.piece?'Übertrage den Schwerpunkt auf eine neue Figur. Danach geht es zurück zum Stück.':
-      t.due?'Bisher '+t.passes+' erfolgreiche Durchläufe im Originaltempo. Für „Sicher“ brauchst du drei an verschiedenen Tagen.':
+      t.due!=null?'Bisher '+t.passes+' erfolgreiche Durchläufe im Originaltempo.':
       last&&last.score<85?'Achte auf Takt '+(last.result.worst+1)+'. '+(last.result.timing<last.result.pitch?
         'Zähle die Schläge laut mit und halte den Puls auch in den Pausen.':'Bereite den nächsten Griff schon vor dem Wechsel vor.'):
       plan.history.length&&plan.averages[plan.weak]<85?'Dein Schwerpunkt heute: '+weakness+'.': '';
     text('why',tip);
-    text('advice',!t.piece?'Lade Technikübung …':t.due?'Spiele ohne vorheriges Anhören. So prüfst du, was du behalten hast.':
-      t.whole?'Verbinde die Abschnitte und halte den Puls bis zum Schluss. Ab 90 % im Originaltempo folgt die Wiederholung an einem anderen Tag.':
-      'Höre zuerst zu, dann übernimm deine Stimme. Ab 85 % mit mindestens 80 % je Wert steigt das Tempo oder die nächste Passage beginnt.');
+    text('advice',!t.piece?'Lade Technikübung …':t.due===0?'Spiele ohne vorheriges Anhören. So prüfst du, was du behalten hast.':
+      t.whole?'Verbinde die Abschnitte und halte den Puls bis zum Schluss. Ab '+t.threshold+' % im Originaltempo folgt die Wiederholung an einem anderen Tag.':
+      'Höre zuerst zu, dann übernimm deine Stimme. Ab 85 % steigt das Tempo, ab 90 % bei mindestens 85 % Tempo geht es weiter.');
     try{
       const data=t.piece?await api(t.piece+'/music'):generated(t,role);
       if(ticket!==selection)return;
@@ -195,7 +192,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     }
     if(sample)values.jitter=sample.jitter;
     try{
-      const response=await api('attempt',{...values,version:plan.version,day:plan.day,piece:task.piece});
+      const response=await api('attempt',{...values,version:plan.version,day:plan.day,piece:task.piece,seconds:Math.max(1,Math.round(segment.length))});
       plan=response.plan;
       const timing=result.offset>0?'spät':result.offset<0?'früh':'Abweichung';
       text('report',response.score+' % · '+result.pitch+' % Treffer · '+result.timing+' % Timing');
@@ -222,7 +219,16 @@ import MidiScore from '../../core/notation/midi-score.js';
     choose(plan.tasks[el.dataset.queue]);
     if(innerWidth<=800)$('listen').scrollIntoView({block:'center'});
   };
-  $('rows').onclick=e=>{if(e.target.dataset.pick){choose(plan.library[e.target.dataset.pick]);$('title').scrollIntoView({block:'center'});}};
+  function view(id){
+    for(const button of $('views').children){
+      const active=button.dataset.view===id;
+      button.setAttribute('aria-pressed',active);
+      $(button.dataset.view).hidden=!active;
+    }
+    if(id==='today'&&segment)player.resize();
+  }
+  $('views').onclick=e=>{if(e.target.dataset.view&&!player.busy&&!pending)view(e.target.dataset.view);};
+  $('rows').onclick=e=>{if(e.target.dataset.pick){view('today');choose(plan.library[e.target.dataset.pick]);$('title').scrollIntoView({block:'center'});}};
   $('next').onclick=()=>choose(plan.tasks[0]);
   $('listen').onclick=()=>start(true);
   $('play').onclick=()=>start(false);
