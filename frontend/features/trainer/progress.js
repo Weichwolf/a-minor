@@ -2,23 +2,25 @@ import i18n from '../../i18n/i18n.js';
 import {escapeMarkup as esc} from '../../core/escape.js';
 
 export const level=g=>g===6?'Festigung':g?'Grade '+g:'Debut';
-const names={warmup:'Einspielen',review:'Wiederholen',study:'Erarbeiten',transfer:'Transfer',full:'Durchlauf'};
 const metrics={pitch:'Treffer',timing:'Timing',full:'Originaltempo',review:'Wiederholung',transfer:'Transfer'};
 const rate=value=>value==null?'–':value+' %';
 const clock=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const $=id=>document.getElementById(id);
 
 export function progress(plan){
-  const {calendar,seconds,goal,targets,blocks,milestones,skills,trends}=plan;
+  const {calendar,seconds,goal,milestones,skills,trends}=plan;
   const active=calendar.instruments[plan.role];
-  $('goal').textContent=clock(seconds)+' / '+goal+' min';
-  $('steps').value=Math.min(1,seconds/(60*goal));
+  $('goal').textContent=goal.complete?'Erreicht ✓':goal.confirmed+' / '+goal.target;
+  $('steps').value=goal.complete?1:goal.confirmed/goal.target;
   $('streak').textContent=active.week+' / 4 Übungstage diese Woche';
-  $('guidance').textContent=seconds>=goal*60?'Tagesziel erreicht. Zeit für eine Pause.':
-    'Gezählt wird die Spielzeit ausgewerteter Versuche.';
+  $('queue-title').textContent=goal.complete?'Freiwillig weiterspielen':'Heute üben';
+  $('guidance').textContent=goal.complete?
+    'Einheit abgeschlossen. '+(goal.full?'Ganzes Stück im Originaltempo bestanden.':
+      goal.confirmed+(goal.confirmed===1?' Abschnitt':' Abschnitte')+' bestätigt.'):
+    plan.failures>=3?'Mach eine kurze Pause oder wechsle das Stück.':
+    'Bestätige '+goal.target+(goal.target===1?' Abschnitt':' verschiedene Abschnitte')+' oder bestehe ein ganzes Stück im Originaltempo.';
   $('coach-note').textContent=plan.note;
-  $('budget').innerHTML=Object.entries(targets).map(([key,target])=>
-    `<div class="between"><span>${names[key]}</span><span>${clock(blocks[key]||0)} / ${clock(target)}</span></div>`).join('');
+  $('stats').textContent=plan.done+(plan.done===1?' Versuch':' Versuche')+' · '+clock(seconds)+' Spielzeit';
   $('path').innerHTML=`<h2>Ziel Grade 5 · 36 Monate</h2>
     <p>Seit Planbeginn am ${calendar.start.split('-').reverse().join('.')} zählen gemeinsame Übungstage einmal. Die Stufen richten sich nach deinen Durchläufen.</p>
     <div class="numbers">${[['Keyboard',calendar.instruments.keys],['Gitarre',calendar.instruments.guitar],['Gesamt',calendar.shared]].map(([label,data])=>

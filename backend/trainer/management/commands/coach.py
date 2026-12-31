@@ -15,7 +15,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('email')
         parser.add_argument('--instrument', choices=insights.ROLES)
-        parser.add_argument('--minutes', type=int)
+        parser.add_argument('--sections', type=int)
         parser.add_argument('--focus', choices=['auto', 'pitch', 'timing'])
         parser.add_argument('--piece', help='Active piece ID or auto')
         parser.add_argument('--note', help='Short message visible in the trainer')
@@ -23,18 +23,18 @@ class Command(BaseCommand):
         parser.add_argument('--apply', action='store_true')
 
     @transaction.atomic
-    def handle(self, email, instrument, minutes, focus, piece, note, reset, apply, **options):
+    def handle(self, email, instrument, sections, focus, piece, note, reset, apply, **options):
         users = get_user_model().objects.filter(is_active=True, email__iexact=email.strip())
         if not email.strip() or users.count() != 1:
             raise CommandError('Expected one active account.')
         user = users.get()
-        edit = any(x is not None for x in (minutes, focus, piece, note))
+        edit = any(x is not None for x in (sections, focus, piece, note))
         if (edit or reset or apply) and not instrument:
             raise CommandError('Specify --instrument for changes.')
         if reset and edit or apply and not (edit or reset):
             raise CommandError('Choose a change or --reset.')
-        if minutes is not None and not 5 <= minutes <= 180:
-            raise CommandError('Use 5 to 180 minutes.')
+        if sections is not None and not 1 <= sections <= 8:
+            raise CommandError('Use 1 to 8 sections.')
         if note is not None and len(note) > 300:
             raise CommandError('Use at most 300 characters.')
         report = {'mode': 'applied' if apply else 'preview' if edit or reset else 'report'}
@@ -50,8 +50,8 @@ class Command(BaseCommand):
                     if not target or role not in target.parts:
                         raise CommandError('Unavailable piece for this instrument.')
                     config.priority = target
-            if minutes is not None:
-                config.minutes = minutes
+            if sections is not None:
+                config.sections = sections
             if focus:
                 config.focus = focus
             if note is not None:
@@ -62,9 +62,9 @@ class Command(BaseCommand):
                 else:
                     config.save()
             state = course.plan(user, role, config)
-            report[role] = dict(settings=dict(minutes=config.minutes, note=config.note,
+            report[role] = dict(settings=dict(sections=config.sections, note=config.note,
                                               focus=config.focus, piece=config.priority_id),
                                 **insights.coaching_history(user, role),
-                                **{k: state[k] for k in ('day', 'calendar', 'seconds', 'blocks', 'targets',
+                                **{k: state[k] for k in ('day', 'calendar', 'seconds', 'blocks', 'goal',
                                    'weak', 'trends', 'skills', 'milestones', 'tasks', 'library', 'history')})
         self.stdout.write(json.dumps(report, ensure_ascii=False))

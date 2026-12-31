@@ -98,12 +98,54 @@ class Lessons(TestCase):
         repair = self.state()['library'][0]
         self.assertEqual((repair['start'], repair['end']), (5, 7))
 
-    def test_grade_five_and_time_blocks(self):
+    def test_daily_goal_includes_earlier_warmups_and_survives_optional_runs(self):
+        task = dict(self.state()['tasks'][0], block='warmup')
+        def run(start, **result):
+            course.record(self.a, 'keys', dict(task, start=start, end=start+4),
+                          dict(GOOD, **result))
+
+        run(0, seconds=1800)
+        self.assertFalse(self.state()['goal']['complete'])
+        run(0, timing=79, grade=90)
+        run(0)
+        self.assertEqual(self.state()['goal']['confirmed'], 0)
+        run(0, grade=85, timing=80)
+        run(0)
+        self.assertEqual(self.state()['goal']['confirmed'], 1)
+        run(4)
+        run(4)
+        for _ in range(13):
+            run(4, grade=75)
+        self.assertEqual(self.state()['goal'], dict(target=2, confirmed=2, full=False, complete=True))
+        self.assertFalse(course.plan(self.a, 'guitar')['goal']['complete'])
+        self.assertFalse(course.plan(self.b, 'keys')['goal']['complete'])
+        Attempt.objects.update(created=F('created')-timedelta(days=1))
+        self.assertEqual(self.state()['goal']['confirmed'], 0)
+        self.assertEqual(self.state()['tasks'][0]['block'], 'warmup')
+        self.play()
+        self.assertEqual(self.state()['tasks'][0]['block'], 'study')
+
+    def test_stalled_practice_slows_down_and_suggests_a_change(self):
+        self.add_transfer()
+        for _ in range(3):
+            self.play(grade=78)
+        self.assertEqual(Progress.objects.get().tempo, 60)
+        self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
+
+    def test_transfer_after_confirmed_passage(self):
+        self.add_transfer()
+        self.play()
+        self.play()
+        self.assertEqual(self.state()['goal']['confirmed'], 1)
+        self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
+
+    def test_grade_five_and_optional_transfer(self):
         self.piece.grade = 5
         self.add_transfer()
         self.piece.save()
         Progress.objects.create(user=self.a, role='keys', piece=self.piece, section=2, tempo=100)
         self.play(grade=97, seconds=720)
+        self.assertFalse(self.state()['goal']['complete'])
         self.assertEqual(Progress.objects.get().passes, 0)
         self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
         self.play(seconds=300)
@@ -112,6 +154,7 @@ class Lessons(TestCase):
         self.assertEqual(state['tasks'][0]['block'], 'full')
         self.assertEqual(state['skills'][0]['recent'], 100)
         self.play(grade=98)
+        self.assertTrue(self.state()['goal']['complete'])
         self.assertEqual(Progress.objects.get(piece=self.piece).passes, 1)
         self.assertEqual(self.state()['milestones'][-1]['days'], 600)
         self.assertEqual(self.state()['calendar']['shared']['week'], 1)
@@ -128,16 +171,16 @@ class Lessons(TestCase):
             return json.loads(stream.getvalue())
 
         self.assertEqual(run()['mode'], 'report')
-        change = ['--instrument', 'keys', '--minutes', '15', '--focus', 'timing',
+        change = ['--instrument', 'keys', '--sections', '3', '--focus', 'timing',
                   '--piece', 'one', '--note', 'Count aloud']
-        self.assertEqual(run(*change)['keys']['settings']['minutes'], 15)
+        self.assertEqual(run(*change)['keys']['settings']['sections'], 3)
         self.assertFalse(StudyPlan.objects.exists())
         run(*change, '--apply')
         state = self.state()
-        self.assertEqual((state['goal'], state['note']), (15, 'Count aloud'))
+        self.assertEqual((state['goal']['target'], state['note']), (3, 'Count aloud'))
         self.assertEqual(state['tasks'][1]['focus'], 'timing')
-        self.assertEqual(course.plan(self.a, 'guitar')['goal'], 30)
-        self.assertEqual(course.plan(self.b, 'keys')['goal'], 30)
+        self.assertEqual(course.plan(self.a, 'guitar')['goal']['target'], 2)
+        self.assertEqual(course.plan(self.b, 'keys')['goal']['target'], 2)
         self.play()
         with self.assertRaises(CommandError):
             run('--instrument', 'keys', '--piece', 'missing', '--apply')
@@ -147,7 +190,7 @@ class Lessons(TestCase):
         self.assertEqual(report['periods'][0]['attempts'], 3)
         self.assertEqual(report['recurringBars'], [dict(piece='one', bar=1, attempts=2)])
         run('--instrument', 'keys', '--reset', '--apply')
-        self.assertEqual(self.state()['goal'], 30)
+        self.assertEqual(self.state()['goal']['target'], 2)
         self.assertEqual(Attempt.objects.count(), 3)
 
     def test_transfer_keeps_its_piece_then_rotates_styles(self):

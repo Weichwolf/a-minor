@@ -198,7 +198,7 @@ import MidiScore from '../../core/notation/midi-score.js';
       if(best?.best!=null)$('report').insertAdjacentHTML('beforeend','<br>'+download(best));
       if(response.exportError)notice('Der Versuch wurde gewertet, die Gigajam-Datei konnte nicht gespeichert werden.');
       const next=plan.tasks[0];
-      text('next','Weiter · '+next.title+' →');
+      text('next',plan.goal.complete?'Freiwillig weiterspielen →':'Weiter · '+next.title+' →');
       $('result').hidden=false;
       selected=null;dashboard();
     }catch(e){notice(e.message+' Ergebnis nicht gespeichert.');}

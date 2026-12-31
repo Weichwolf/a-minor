@@ -10,7 +10,7 @@ body,h1,h2,p{margin:0}main{width:min(93%,1240px);margin:auto}
 .dashboard aside{display:grid;grid-auto-rows:max-content;gap:14px}.panel{background:var(--panel);border:1px solid #33383a;border-radius:14px;padding:20px;min-width:0}
 #steps{display:block;width:100%;height:8px;margin:14px 0;accent-color:var(--green)}
 #views{width:fit-content;margin-bottom:14px;flex-wrap:wrap}
-#budget{margin-top:12px;font-variant-numeric:tabular-nums}
+#stats{display:block;margin-bottom:8px;font-variant-numeric:tabular-nums}
 #coach-note:not(:empty){margin-top:10px;color:var(--green);overflow-wrap:anywhere}
 #path p,#profile p{margin:12px 0 20px;max-width:84ch}
 #path .numbers{flex-wrap:wrap;gap:12px 30px}

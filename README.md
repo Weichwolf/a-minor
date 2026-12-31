@@ -19,7 +19,7 @@ podman exec a-minor-dev python backend/manage.py allow_email name@example.org
 
 ## Local coaching
 
-Run `podman exec a-minor python backend/manage.py coach name@example.org` for a private JSON report. Append `--instrument keys --minutes 30 --focus timing` to preview a change. Add `--apply` to save it. Use `--instrument guitar --reset --apply` to restore defaults without clearing progress. See `coach --help` for piece priorities and notes. No external service is involved.
+Run `podman exec a-minor python backend/manage.py coach name@example.org` for a private JSON report. Append `--instrument keys --sections 2 --focus timing` to preview a change. Add `--apply` to save it. Use `--instrument guitar --reset --apply` to restore defaults without clearing progress. See `coach --help` for piece priorities and notes. No external service is involved.
 
 ## Development
 
