@@ -136,22 +136,29 @@ test('all four written parts fill their measures and remain playable on the conf
   const drums=N.events({...b.drumPart,time:b.time,swing:b.swing});for(const n of drums){const simultaneous=drums.filter(x=>Math.abs(x.t-n.t)<1e-9);assert(simultaneous.length<=(p.grade<4?2:3));assert(simultaneous.filter(x=>![35,36,44].includes(x.midi)).length<=2);}
  }}
 });
-test('electric guitar has only root–fifth chord attacks; arpeggios remain monophonic and keyboard keeps full chords',()=>{
- let broken=0,powers=0,fallbacks=0,keyboardChords=0;
+test('guitar develops from fifths to full grips and retains monophonic arpeggios',()=>{
+ let grips=0,broken=0,powers=0,fallbacks=0,keyboardChords=0;
  for(const {piece:p} of pool){assert.equal(p.programs.guitar,27);
   for(const section of p.sections)for(const b of section.bars){
    assert(b.guitar.bass.every(n=>n.r));
    for(const n of b.guitar.notes.filter(n=>!n.r)){
-    if(Array.isArray(n.p)){powers++;assert.equal(n.p.length,2);assert.equal(M.midi(n.p[1])-M.midi(n.p[0]),7,`${p.id}: only power chords, including endings`);}
+    if(Array.isArray(n.p)){
+      if(n.p.length===2)powers++;
+      else{
+       grips++;assert(p.grade>=3&&p.style==='rock'&&n.p.length>=4&&n.p.length<=6);
+       assert(n.s.every((s,i)=>s===n.s[0]+i));
+      }
+      assert.equal(M.midi(n.p[1])-M.midi(n.p[0]),7,p.id);
+    }
     if(b.guitar.texture==='arpeggio'){broken++;assert.equal(typeof n.p,'string');}
    }
    if(section.character.guitar==='power'&&b.guitar.texture==='arpeggio')fallbacks++;
    if(b.keys.notes.some(n=>Array.isArray(n.p)&&n.p.length>=3))keyboardChords++;
    const events=N.events({...b.guitar,time:b.time,swing:b.swing});
-   for(const event of events){const sounding=events.filter(n=>n.t<=event.t+1e-9&&n.t+n.dur>event.t+1e-9).map(n=>n.midi).sort((a,b)=>a-b);assert(sounding.length<=2);if(sounding.length===2)assert.equal(sounding[1]-sounding[0],7);}
+   for(const event of events){const sounding=events.filter(n=>n.t<=event.t+1e-9&&n.t+n.dur>event.t+1e-9).map(n=>n.midi).sort((a,b)=>a-b);assert(sounding.length<=(p.grade>=3&&p.style==='rock'?6:2));if(sounding.length===2)assert.equal(sounding[1]-sounding[0],7);}
   }
  }
- assert(broken>100);assert(powers>100);assert(fallbacks>0,'non-perfect fifth harmonies are played as arpeggios');assert(keyboardChords>100);
+ assert(grips>100);assert(broken>100);assert(powers>100);assert(fallbacks>0,'non-perfect fifth harmonies are played as arpeggios');assert(keyboardChords>100);
  for(const profile of C.profiles)assert(!profile.skills.guitar.some(f=>/Strum$|^fifthSixth$/.test(f)));
 });
 test('notation renders four-bar rows for guitar, grand staff, octave bass and percussion',()=>{

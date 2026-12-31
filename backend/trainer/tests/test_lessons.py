@@ -7,7 +7,7 @@ from django.db.models import F
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from .. import course, performance
+from .. import course, performance, library
 from ..models import Piece, Attempt, Progress, StudyPlan
 from . import GOOD
 
@@ -27,7 +27,13 @@ class Lessons(TestCase):
         task = self.state()['tasks'][0]
         course.record(self.a,'keys',task,{**GOOD,'worst':task['start'],**values})
 
+    def add_transfer(self):
+        part = dict(self.piece.parts['keys'], focus='timing', skill='heldValues', focusBars=[0], density=3)
+        Piece.objects.create(id='two', collection='MIDI', title='Transfer', grade=self.piece.grade,
+                             parts={'keys': part})
+
     def test_personalization_and_recovery(self):
+        self.add_transfer()
         self.play(timing=20)
         plan = self.state()
         self.assertEqual(plan['tasks'][0]['skill'],'heldValues')
@@ -37,7 +43,7 @@ class Lessons(TestCase):
         self.play()
         self.assertEqual(self.state()['tasks'][0]['piece'],'one')
         self.play(grade=75)
-        self.assertEqual(Progress.objects.get().tempo,60)
+        self.assertEqual(Progress.objects.get(piece=self.piece).tempo,60)
         self.assertEqual(self.state()['done'],3)
 
     def test_full_tempo_and_recall_on_separate_days(self):
@@ -94,6 +100,7 @@ class Lessons(TestCase):
 
     def test_grade_five_and_time_blocks(self):
         self.piece.grade = 5
+        self.add_transfer()
         self.piece.save()
         Progress.objects.create(user=self.a, role='keys', piece=self.piece, section=2, tempo=100)
         self.play(grade=97, seconds=720)
@@ -105,12 +112,13 @@ class Lessons(TestCase):
         self.assertEqual(state['tasks'][0]['block'], 'full')
         self.assertEqual(state['skills'][0]['recent'], 100)
         self.play(grade=98)
-        self.assertEqual(Progress.objects.get().passes, 1)
+        self.assertEqual(Progress.objects.get(piece=self.piece).passes, 1)
         self.assertEqual(self.state()['milestones'][-1]['days'], 600)
         self.assertEqual(self.state()['calendar']['shared']['week'], 1)
         self.assertEqual(course.plan(self.a, 'guitar')['seconds'], 0)
 
     def test_local_coach_preview_apply_and_reset(self):
+        self.add_transfer()
         self.a.email = 'a@example.org'
         self.a.save()
 
@@ -141,6 +149,34 @@ class Lessons(TestCase):
         run('--instrument', 'keys', '--reset', '--apply')
         self.assertEqual(self.state()['goal'], 30)
         self.assertEqual(Attempt.objects.count(), 3)
+
+    def test_generated_progress_and_takes_survive_reload(self):
+        pk, fields = next(library.studies())
+        piece = Piece.objects.create(id=pk, **fields)
+        StudyPlan.objects.create(user=self.a, role='keys', priority=piece)
+        self.client.force_login(self.a)
+        url = f'/training/keys/{pk}/music/'
+        seed = self.client.get(url).json()['seed']
+        stages = set()
+        for _ in range(25):
+            plan = self.state()
+            task = plan['tasks'][0]
+            self.assertEqual(task['piece'], pk)
+            stages.add(task['stage'])
+            payload = dict(GOOD, piece=pk, day=plan['day'], version=plan['version'],
+                           worst=task['start'], take=[[0, 60, .4]])
+            response = self.client.post('/training/keys/attempt/', payload, content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+            if task['whole'] and task['speed'] == 100:
+                break
+        self.assertEqual(stages, {'passage', 'bridge', 'pair', 'whole'})
+        self.assertEqual(Progress.objects.get().passes, 1)
+        music = self.client.get(url).json()
+        self.assertEqual(music['seed'], seed)
+        self.assertEqual({r['task']['end']-r['task']['start'] for r in music['runs']},
+                         {4, 8, piece.parts['keys']['bars']})
+        self.assertIsNone(Progress.objects.get().best_file)
+        self.assertEqual(course.plan(self.b, 'keys')['history'], [])
 
     def test_private_routes_and_validated_attempts(self):
         self.assertContains(self.client.get('/'),'Login')

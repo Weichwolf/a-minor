@@ -3,32 +3,45 @@ import Music from '../music/music.js';
 import Composer from './composer.js';
 import {part} from '../performance/sequence.js';
 
-// Earlier saved takes must resolve to their original seed. Only new trainer
-// tasks verify the sounding texture after arrangement and voicing fallbacks.
-function matches(task,role,notes){
-  const sizes=new Map();
-  for(const [onset] of notes)sizes.set(onset,(sizes.get(onset)||0)+1);
-  const widths=[...sizes.values()];
-  if(role==='guitar'&&task.grade<2)return widths.every(n=>n===2);
-  if(task.skill==='rightTriads')return widths.some(n=>n>=3);
-  if(task.skill==='rightMelody')return widths.every(n=>n===1);
-  if(/Power$/.test(task.skill))return widths.some(n=>n>=2);
-  return true;
+// Decode the complete arrangement once. Both playback and notation use the
+// absolute bar indices selected by the same lesson as for an imported score.
+export function generated({grade,seed},role){
+  const {piece,bytes,focusSections}=Composer.generate(grade,seed,'rock');
+  const seq=Midi.decode(bytes),meter=Music.meter(piece.time);
+  const bar=seq.duration/piece.bars,parts={};
+  for(const name of Object.keys(Midi.channels)){
+    parts[name]=part(seq,name,0,seq.duration);
+    for(const note of parts[name]){
+      const boundary=Math.round(note[0]/bar)*bar;
+      if(Math.abs(note[0]-boundary)<1e-6)note[0]=boundary;
+    }
+  }
+  return {parts,sections:piece.sections,focus:focusSections[role],maxFret:piece.maxFret,
+    bars:Array.from({length:piece.bars+1},(_,i)=>bar*i),beats:Array(piece.bars).fill(meter.len/meter.q),
+    quarters:Array(piece.bars).fill(meter.len),link:'/#/practice/'+role+'/'+grade+'/rock/'+seed};
 }
 
-export function generated(task,role){
-  const c=Composer;
+// Read-only replay for the old, relative four-bar takes saved before version 9.
+export function archived(task,role){
   for(let i=0;i<1024;i++){
     const seed=(task.seed+Math.imul(i,0x9e3779b9))>>>0;
-    if(c.focusFor(task.grade,seed,'rock')[role]!==task.skill)continue;
-    const {piece,bytes,focusSections}=c.generate(task.grade,seed,'rock');
-    const s=piece.sections.find(s=>s.name===focusSections[role])||piece.sections[0];
+    if(Composer.focusFor(task.grade,seed,'rock')[role]!==task.skill)continue;
+    const {piece,bytes,focusSections}=Composer.generate(task.grade,seed,'rock',8);
+    const score=piece.sections.find(s=>s.name===focusSections[role])||piece.sections[0];
     const seq=Midi.decode(bytes),meter=Music.meter(piece.time);
-    const bar=seq.duration/piece.bars,from=(s.startBar-1)*bar,parts={};
-    for(const name of Object.keys(Midi.channels))parts[name]=part(seq,name,from,from+4*bar);
-    if(!parts[role].length||task.technique&&!matches(task,role,parts[role]))continue;
-    return {parts,score:{...s,bars:s.bars.slice(0,4)},maxFret:piece.maxFret,bars:Array.from({length:5},(_,i)=>bar*i),beats:Array(4).fill(meter.len/meter.q),
-      link:'/#/practice/'+role+'/'+task.grade+'/rock/'+seed,section:s.name};
+    const bar=seq.duration/piece.bars,from=(score.startBar-1)*bar;
+    const notes=part(seq,role,from,from+4*bar);
+    if(!notes.length)continue;
+    if(task.technique){
+      const counts=new Map();
+      for(const [t] of notes)counts.set(t,(counts.get(t)||0)+1);
+      const widths=[...counts.values()];
+      if(role==='guitar'&&task.grade<2&&widths.some(n=>n!==2))continue;
+      if(task.skill==='rightTriads'&&Math.max(...widths)<3)continue;
+      if(task.skill==='rightMelody'&&Math.max(...widths)>1)continue;
+      if(/Power$/.test(task.skill)&&Math.max(...widths)<2)continue;
+    }
+    return {score,parts:{[role]:notes},bars:Array.from({length:5},(_,i)=>bar*i),beats:Array(4).fill(meter.len/meter.q)};
   }
-  throw Error('Für dieses Lernziel fehlt eine passende Übung.');
+  throw Error('Gespeicherte Auswertung nicht verfügbar.');
 }

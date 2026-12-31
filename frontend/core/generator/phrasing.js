@@ -12,6 +12,7 @@ function positions(note,tuning,maxFret){
     if(index===pitches.length){
       const stopped=frets.filter(f=>f>0);
       if(stopped.length&&Math.max(...stopped)-Math.min(...stopped)>4)return;
+      if(frets.length>2&&M.fingerCount(frets)>4)return;
       out.push({strings,frets,position:stopped.length?Math.min(...stopped):0});return;
     }
     for(let s=0;s<tuning.length;s++){
@@ -35,7 +36,7 @@ function powerRegisters(notes,{tuning=M.TUNING,maxFret=5,locked=0}={}){
   const attacks=[];let at=0;
   for(const [index,note] of notes.entries()){
     if(!note.r){
-      const shifts=Array.isArray(note.p)&&index>=locked?[-24,-12,0,12,24]:[0];
+      const shifts=Array.isArray(note.p)&&note.p.length===2&&index>=locked?[-24,-12,0,12,24]:[0];
       const choices=shifts.map(shift=>{
         const p=[].concat(note.p).map(p=>p.replace(/(-?\d+)$/,oct=>String(Number(oct)+shift/12)));
         const voiced={...note,p:Array.isArray(note.p)?p:p[0]};
@@ -164,6 +165,10 @@ function fitTempo(piece,range){
   // headroom when reading, movement and coordination demands coincide.
   const headroom=Math.max(0,measured.combination-1.4)/.6;
   const burstLimits={guitar:[2,3.8,4.2,4.8,6,6.8],keys:[2,3.8,4.2,4.8,6,6.8],bass:[3,3.8,4.2,4.8,5.4,6],drums:[3.5,6,6.5,7,8,9]};
+  if(piece.generatorVersion>=9&&piece.style==='rock'&&piece.grade>=4){
+    // Short sixteenth bursts at 112–120 BPM, still limited by the rest of the band.
+    for(const role of ['keys','guitar'])burstLimits[role][piece.grade]=piece.grade===4?7.5:8;
+  }
   const speedCeiling=Math.min(...Object.entries(measured.roles).map(([role,d])=>d.peakDensity?60*burstLimits[role][piece.grade]/d.peakDensity:Infinity));
   const ceiling=Math.floor(Math.min(range[1]-(range[1]-range[0])*.55*headroom,speedCeiling));
   piece.quarterTempo=Math.min(requested,ceiling);

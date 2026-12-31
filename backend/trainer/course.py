@@ -25,7 +25,13 @@ def lesson(piece, role, state, day):
     if state.repair_bar is not None and not whole:
         start = max(start, min(state.repair_bar-1, end-2))
         end, stage = min(start+2, end), 'repair'
-    return dict(piece=piece.pk, title=piece.title, grade=piece.grade, source=piece.collection,
+    # Attribute only passages wholly inside the labelled technique.
+    tags = {}
+    if all(b//4*4 in part.get('focusBars', ()) for b in range(start, end)):
+        tags['skill'] = part['skill']
+    focus = part.get('focus') or ('timing' if part.get('attacks', 0) >= 1.5 else 'pitch')
+    return dict(**tags, focus=focus, piece=piece.pk, title=piece.title, grade=piece.grade,
+                source=piece.collection,
                 start=start, end=end, stage=stage, best=state.best_score, whole=whole,
                 speed=state.tempo, pdf=bool(part['pdf']), peak=state.peak,
                 passes=state.passes, secure=state.passes >= 3 and state.peak >= 98,
@@ -33,55 +39,44 @@ def lesson(piece, role, state, day):
                 due=max(0, state.review_day-day) if state.review_day is not None else None)
 
 
-def drill(role, grade, speed, focus, evidence, seed, warmup, fixed=False):
-    options = insights.SKILLS[role][grade]
-    stats = {s['skill']: s for s in evidence['skills'] if s['grade'] == grade}
-    choices = [(axis, skill) for axis, group in options.items() for skill in group]
-    if warmup:
-        axis, skill = max(choices, key=lambda x: stats.get(x[1], {}).get('recent', -1))
-    else:
-        def priority(item):
-            axis, skill = item
-            sample = stats.get(skill, {})
-            # Sample new techniques, then favour weak ones without starving the rest.
-            return (sample.get('count', 0) + sample.get('recent', 0)/10 + (axis != focus)*2,
-                    axis != focus)
-        axis, skill = min((item for item in choices if not fixed or item[0] == focus), key=priority)
-    return dict(piece=None, title='Einspielen' if warmup else 'Techniktraining',
-                source='Generator', grade=grade, skill=skill, focus=axis, start=0, end=4,
-                speed=65 if warmup else max(55, min(95, speed)), whole=False,
-                seed=seed, block='warmup' if warmup else 'transfer', technique=True)
-
-
-def schedule(library, states, config, recent, evidence, role, focus, seed, returning):
+def schedule(library, states, config, recent, evidence, focus, returning):
+    """Select blocks by readiness and learning goal, irrespective of origin."""
+    targets = {k: round(v*config.minutes*60/sum(BLOCKS.values())) for k, v in BLOCKS.items()}
+    if not library:
+        return [], targets
     active = [t for t in library if not t['secure']]
     grade = min((t['grade'] for t in active), default=max((t['grade'] for t in library), default=0))
     pool = [t for t in (active or library) if t['grade'] == grade]
     current = [t for t in pool if t['due'] is None]
-    current.sort(key=lambda t: states[t['piece']].updated.timestamp() if t['piece'] in states else 0,
-                 reverse=True)
+    last_study = next((a.piece_id for a in recent if a.task.get('block') == 'study'), None)
+    current.sort(key=lambda t: (t['piece'] != last_study, t['piece'] not in states))
     due = sorted((t for t in library if t['due'] == 0), key=lambda t: states[t['piece']].review_day)
     pin = next((t for t in library if t['piece'] == config.priority_id), None)
-    base = pin or next(iter(current or pool or due), None)
-    if base:
-        grade = base['grade']
-    speed = base['speed'] if base else 80
+    base = pin or (current or pool)[0]
+    grade = base['grade']
+    others = [t for t in library if t['grade'] == grade and t['piece'] != base['piece']
+              and t['due'] is None]
+    stats = {s['skill']: s['recent'] for s in evidence['skills'] if s['grade'] == grade}
+
+    def priority(t):
+        return (t['focus'] != focus, t['piece'] not in states, stats.get(t.get('skill'), 0))
+
     used = evidence['blocks']
-    targets = {k: round(v*config.minutes*60/sum(BLOCKS.values())) for k, v in BLOCKS.items()}
     tasks = {}
-    if returning:
-        tasks['warmup'] = drill(role, grade, speed, focus, evidence, seed, True)
+    familiar = [t for t in library if t['piece'] in states and t['due'] != 0 and t['grade'] <= grade]
+    if returning and familiar:
+        tasks['warmup'] = dict(max(familiar, key=lambda t: (t['secure'], t['peak'])), block='warmup')
     if due:
         tasks['review'] = dict(due[0], block='review')
-    if base:
-        tasks['study'] = dict(base, block='study')
-    tasks['transfer'] = drill(role, grade, speed, focus, evidence, seed, False, config.focus != 'auto')
+    tasks['study'] = dict(base, block='study')
+    if others:
+        tasks['transfer'] = dict(min(others, key=priority), block='transfer')
     whole = [t for t in library if t['whole'] and t['grade'] <= grade]
     if whole:
         tasks['full'] = dict(min(whole, key=lambda t: (-t['grade'], t['peak'])), block='full')
-    primary = next((k for k in tasks if used.get(k, 0) < targets[k]), 'study' if base else 'transfer')
+    primary = next((k for k in tasks if used.get(k, 0) < targets[k]), 'study')
     last = recent[0] if recent else None
-    if (primary == 'study' and last and last.piece_id and last.score < 70
+    if (primary == 'study' and 'transfer' in tasks and last and last.piece_id == base['piece'] and last.score < 70
             and used.get('transfer', 0) < targets['transfer']):
         primary = 'transfer'
     queue = []
@@ -113,17 +108,17 @@ def plan(user, role, config=None):
         cost = part['density']
         if recent and averages[focus] < 85:
             cost += part.get('attacks' if focus == 'timing' else 'movement', 0)
-        return piece.grade, piece.collection, cost, piece.title, piece.pk
+        return piece.grade, cost, piece.title, piece.pk
 
     states = {s.piece_id: s for s in Progress.objects.defer('best_file').filter(user=user, role=role)}
     pieces = [p for p in Piece.objects.filter(active=True) if role in p.parts]
     library = [lesson(p, role, states.get(p.pk) or Progress(), day) for p in sorted(pieces, key=difficulty)]
     version = last.pk if last else 0
-    seed = (today.toordinal()*31337 + user.pk*101 + version*7411) % (2**32)
-    queue, targets = schedule(library, states, config, recent, evidence, role, focus, seed, day > 1)
+    queue, targets = schedule(library, states, config, recent, evidence, focus, day > 1)
     if config.pk:
         version = f'{version}-{config.updated.isoformat()}'
     return dict(role=role, day=today.isoformat(), goal=config.minutes, note=config.note,
+                archive=history.filter(piece=None).exists(),
                 done=history.filter(created__date=today).count(), weak=focus, targets=targets,
                 calendar=calendar, milestones=insights.milestones(start, library), **evidence,
                 version=version, averages=averages, tasks=queue, library=library,
@@ -135,8 +130,6 @@ def record(user, role, task, result):
     score = result.get('grade', round((result['pitch'] + result['timing']) / 2))
     attempt = Attempt.objects.create(user=user, role=role, piece_id=task['piece'],
                                      task=task, result=result, score=score)
-    if not task['piece']:
-        return attempt
     state, _ = Progress.objects.get_or_create(user=user, piece_id=task['piece'], role=role)
     day = Attempt.objects.filter(user=user, role=role).dates('created', 'day').count()
     original = task['whole'] and task['speed'] == 100

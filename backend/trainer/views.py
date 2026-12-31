@@ -54,6 +54,9 @@ def media(request, role, pk, kind):
         response['Content-Disposition'] = content_disposition_header(
             True, f'{piece.title} - {best.best_score}.{performance.EXTENSIONS[role]}')
         return response
+    if kind == 'music' and 'seed' in part:
+        return JsonResponse(dict(seed=part['seed'], grade=piece.grade,
+                                 runs=performance.best_runs(request.user, role, piece)))
     folder = library.root(piece.collection)
     try:
         if kind == 'pdf' and part['pdf']:

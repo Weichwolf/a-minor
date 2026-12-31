@@ -152,14 +152,30 @@ def metadata(path, collection):
                         if re.search(pattern, p.name, re.I)), None)
         else:
             pdf = str(rel.with_suffix('.pdf')) if path.with_suffix('.pdf').is_file() else None
-        attacks = []
-        for note in ns:
-            if not attacks or note[0]-attacks[-1][0] >= .055:
-                attacks.append(note)
-        seconds = max(.01, bars[-1]-bars[0])
-        movement = sum(min(12,abs(a[1]-b[1])) for a,b in zip(attacks,attacks[1:]))
-        parts[role] = dict(attacks=round(len(attacks)/seconds, 2),
-                           movement=round((movement + 3*(len(ns)-len(attacks)))/len(attacks), 2),
-                           played=played, sections=sections, bars=len(bars)-1, pdf=pdf, channels=mapping,
-                           density=round(len(ns)/seconds, 2))
+        parts[role] = dict(**demands(ns, bars[-1]-bars[0]), played=played, sections=sections,
+                           bars=len(bars)-1, pdf=pdf, channels=mapping)
     return dict(collection=collection, title=title, grade=grade, path=str(rel), parts=parts, active=True)
+
+
+def demands(notes, seconds):
+    attacks = []
+    for note in notes:
+        if not attacks or note[0]-attacks[-1][0] >= .055:
+            attacks.append(note)
+    seconds = max(.01, seconds)
+    movement = sum(min(12, abs(a[1]-b[1])) for a, b in zip(attacks, attacks[1:]))
+    return dict(attacks=round(len(attacks)/seconds, 2),
+                movement=round((movement + 3*(len(notes)-len(attacks)))/len(attacks), 2),
+                density=round(len(notes)/seconds, 2))
+
+
+def studies():
+    """The index contains only seeds and measured metadata, never a second score."""
+    index = json.loads((settings.FRONTEND / 'core/generator/transfer.json').read_text())
+    for item in index:
+        grade, seed, bars = item['grade'], item['seed'], item['bars']
+        part = dict(bars=bars, played=list(range(bars)), sections=list(range(0, bars, 4)),
+                    **item['demands'], pdf=None, seed=seed, skill=item['skill'],
+                    focus=item['axis'], focusBars=item['focusBars'])
+        yield f'rock-9-{grade}-{seed}', dict(collection='Generator', grade=grade, active=True,
+                                            title=f'Rock · {seed}', path='', parts={item['role']: part})

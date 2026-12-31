@@ -4,7 +4,7 @@ import PracticeCurriculum from './curriculum.js';
 // App design choices, separate from the reference curriculum's recorded tempos.
 const M=Music;
 const tempos={
-  rock:[[72,92],[76,100],[80,108],[84,116],[84,128],[80,132]],
+  rock:[[78,96],[80,104],[80,108],[90,118],[108,138],[104,142]],
   doom:[[50,66],[52,70],[54,74],[54,78],[54,82],[52,86]],
   blues:[null,[72,96],[64,104],[72,112],[68,120],[66,126]],
   gothic:[null,null,[68,96],[70,104],[68,112],[66,120]],
@@ -14,8 +14,9 @@ const tempos={
 };
 // Straight / swung / compound probabilities; all retain the Grade 5 gates.
 const grooves={rock:[.67,.18],doom:[.55,.10],blues:[.25,.60],gothic:[.60,.10],baroque:[.70,.10],lounge:[.40,.45],progressive:[.55,.10]};
-function tempoRange(grade,style,time='4/4',swing=false){
-  const range=[...tempos[style][grade]];
+function tempoRange(grade,style,time='4/4',swing=false,version=9){
+  const legacy=version===8&&style==='rock';
+  const range=legacy?[[72,92],[76,100],[80,108],[84,116],[84,128],[80,132]][grade]:[...tempos[style][grade]];
   if(time==='12/8'){range[0]=Math.round(range[0]*1.25);range[1]=Math.round(range[1]*1.25);}
   else if(time!=='4/4'){range[0]=Math.round(range[0]*.8);range[1]=Math.round(range[1]*.8);}
   if(swing)range[1]=Math.round(range[1]*.94);

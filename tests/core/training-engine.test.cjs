@@ -4,7 +4,7 @@ const AM=require('../fixtures/practice-fixture.cjs')();
 const {pitch,analyze}=require('../../frontend/core/input/pitch.js');
 const {compare}=require('../../frontend/core/performance/scoring.js');
 const {prepare}=require('../../frontend/core/performance/sequence.js');
-const {generated}=require('../../frontend/core/generator/drill.js');
+const {generated,archived}=require('../../frontend/core/generator/drill.js');
 
 test('MIDI chords, wrong pitches, late entries, misses and extra attacks',()=>{
   const expected=[{t:0,p:60,bar:3},{t:0,p:64,bar:3},{t:1,p:67,bar:4}];
@@ -25,16 +25,18 @@ test('guitar measures onsets and fundamental frequencies without mistaking silen
     assert.equal(hits.length,1);assert.equal(hits[0].p,45);assert(Math.abs(hits[0].t)<.02);
   }
 });
-test('generator uses the selected focus section at every grade and silences only the learner',()=>{
+test('full arrangements silence only the learner and historical takes retain their focus',()=>{
   for(const grade of [0,1,2,3,4,5])for(const role of ['keys','guitar']){
     const skill=AM.practiceComposer.profiles[grade].skills[role][0];
     const task={grade,skill,seed:38478,start:0,end:4,speed:70};
     const music=generated(task,role);
+    const old=archived(task,role);
+    assert.equal(old.bars.length,5);assert(old.parts[role].length);
     const section=AM.trainingScore.sections(music,task,role)[0];
     assert.equal(section.bars.length,4);
     assert(section.bars.every(b=>b[role].notes.length));
     const seed=Number(music.link.split('/').at(-1));
-    assert.equal(AM.practiceComposer.focusFor(grade,seed,'rock')[role],skill);
+    assert.equal(seed,task.seed);
     const segment=prepare(music,task,role,false);
     assert(segment.targets.length>0);
     const notes=AM.midi.decode(segment.bytes).events.filter(e=>e.data[0]>>4===9);
@@ -207,18 +209,28 @@ test('G2 D3 rejects a brief B3 resonance and ambiguous partials but keeps a sust
   }
 });
 
-test('every trainer technique resolves at its own grade with a playable focus',()=>{
-  const transfer=require('../../frontend/core/generator/transfer.json');
-  for(const [role,grades] of Object.entries(transfer))grades.forEach((axes,grade)=>{
-    for(const skill of Object.values(axes).flat()){
-      assert(AM.practiceComposer.profiles[grade].skills[role].includes(skill),skill);
-      const task={grade,skill,technique:true,seed:12345,start:0,end:4,speed:80};
-      const music=generated(task,role);
-      const notes=prepare(music,task,role,false).targets;
-      assert(notes.length,skill);
-      const sizes=[...new Set(notes.map(n=>n.t))].map(t=>notes.filter(n=>n.t===t).length);
-      if(role==='guitar'&&grade<2)assert(sizes.every(n=>n===2));
-      if(skill==='rightTriads')assert(sizes.some(n=>n>=3));
+test('every indexed score has stable ranges from two-bar repairs to full takes',()=>{
+  const index=require('../../frontend/core/generator/transfer.json');
+  for(const entry of index){
+    const {role,skill,seed,bars,grade,focusBars}=entry;
+    assert.equal(AM.practiceComposer.focusFor(grade,seed,'rock')[role],skill);
+    const music=generated(entry,role);
+    assert.equal(music.bars.length,bars+1);
+    assert.deepEqual(music.sections.flatMap(s=>s.name===music.focus?
+      Array.from({length:s.bars.length/4},(_,i)=>s.startBar-1+4*i):[]),focusBars);
+    const play=(start,end)=>prepare(music,{start,end,speed:85},role,false).targets;
+    const full=play(0,bars);
+    assert.equal(new Set(full.map(n=>n.bar)).size,bars);
+    assert.equal(+(full.length/music.bars.at(-1)).toFixed(2),entry.demands.density);
+    for(const [start,end] of [[0,4],[2,6],[0,8],[5,7],[bars-4,bars],[0,bars]]){
+      const written=AM.trainingScore.sections(music,{start,end},role);
+      assert.equal(written[0].startBar,start+1);
+      assert.equal(written.flatMap(s=>s.bars).length,end-start);
+      assert.deepEqual(play(start,end).map(n=>n.p),full.filter(n=>n.bar>=start&&n.bar<end).map(n=>n.p));
     }
-  });
+    const notes=play(focusBars[0],focusBars[0]+4);
+    const sizes=[...new Set(notes.map(n=>n.t))].map(t=>notes.filter(n=>n.t===t).length);
+    if(role==='guitar'&&grade<2)assert(sizes.every(n=>n===2));
+    if(skill==='rightTriads')assert(sizes.some(n=>n>=3));
+  }
 });

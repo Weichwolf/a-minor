@@ -1,22 +1,20 @@
 """Read-only evidence shared by the trainer and the local coach command."""
-import json
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import mean
 
-from django.conf import settings
 from django.utils import timezone
 
 from .models import Attempt
 
-SKILLS = json.loads((settings.FRONTEND / 'core/generator/transfer.json').read_text())
+ROLES = ('keys', 'guitar')
 MILESTONES = ((2, 33), (5, 83), (9, 150), (15, 250), (24, 400), (33, 550), (36, 600))
 
 
 def calendar(user, today):
     start = max(date(2027, 1, 1), timezone.localdate(user.date_joined).replace(day=1))
     by_role = {role: set(Attempt.objects.filter(user=user, role=role).dates('created', 'day'))
-               for role in SKILLS}
+               for role in ROLES}
     week = today - timedelta(days=today.weekday())
 
     def counts(days):
@@ -53,12 +51,13 @@ def evidence(history, recent, today):
     for block, seconds in history.filter(created__date=today).values_list('task__block', 'result__seconds'):
         totals[block or 'study'] += seconds or 0
     skills = defaultdict(list)
-    for grade, skill, score in history.filter(piece=None).values_list('task__grade', 'task__skill', 'score'):
+    for grade, skill, score in history.filter(task__has_key='skill').values_list(
+            'task__grade', 'task__skill', 'score'):
         skills[grade, skill].append(score)
     profile = [dict(grade=g, skill=k, **metrics(scores)) for (g, k), scores in sorted(skills.items())]
     trends = {key: metrics([a.result[key] for a in recent[:10]]) for key in ('pitch', 'timing')}
     for name, filters in [('full', dict(task__whole=True, task__speed=100)),
-                          ('review', dict(task__block='review')), ('transfer', dict(piece=None, task__block='transfer'))]:
+                          ('review', dict(task__block='review')), ('transfer', dict(task__block='transfer'))]:
         trends[name] = metrics(list(history.filter(**filters).values_list('score', flat=True)[:10]))
     return dict(seconds=sum(totals.values()), blocks=dict(totals), skills=profile, trends=trends)
 
