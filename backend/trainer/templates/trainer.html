@@ -6,7 +6,12 @@
 </div>
 <div id="notice" role="alert" hidden></div>
 <div id="board" data-user="{{ user.pk }}" hidden>
-  <div class="dashboard">
+  <div class="tabs" id="views">
+    <button data-view="today" aria-pressed="true">Heute</button>
+    <button data-view="course" aria-pressed="false">Lehrplan</button>
+    <button data-view="profile" aria-pressed="false">Fortschritt</button>
+  </div>
+  <div class="dashboard" id="today">
     <aside>
       <section class="panel lesson">
         <div class="controls"><button id="listen">▶ Anhören</button><button class="primary" id="play">Mitspielen</button>
@@ -18,7 +23,9 @@
         <div id="result" hidden><div id="report"></div><button id="next" class="primary">Weiter →</button></div>
       </section>
       <section class="panel"><div class="between"><h2>Tagesziel</h2><strong id="goal"></strong></div>
-        <div id="steps"></div><div id="streak"></div><p class="hint" id="guidance"></p>
+        <progress id="steps" aria-label="Spielzeit" max="1"></progress><div id="streak"></div><p class="hint" id="guidance"></p>
+        <p id="coach-note"></p>
+        <details><summary>Zeitaufteilung</summary><div id="budget"></div><small>Fehlende Blöcke kannst du zum Erarbeiten nutzen.</small></details>
       </section>
       <section class="panel"><div class="between"><h2>Heute üben</h2><span class="dot"></span></div>
         <div id="queue"></div>
@@ -44,11 +51,13 @@
       <div id="rep-scores" aria-label="Noten der Übung"></div>
     </section>
   </div>
-  <section class="panel lower">
-    <div class="between"><div class="tabs"><button id="catalog">Kurs</button><button id="past">Verlauf</button></div>
+  <section class="panel lower" id="course" hidden>
+    <div id="path"></div>
+    <div class="between"><div class="tabs"><button id="catalog">Stücke</button><button id="past">Verlauf</button></div>
     <select id="grade" aria-label="Stufe"></select></div>
     <div id="rows"></div>
   </section>
+  <section class="panel lower" id="profile" hidden></section>
 </div>
 <script type="module" src="features/trainer/trainer.js"></script>
 {% endblock %}

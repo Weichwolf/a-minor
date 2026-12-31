@@ -1,0 +1,18 @@
+{
+  "keys": [
+    {"pitch":["rightMelody","rightTriads"], "timing":["heldValues","rests"]},
+    {"pitch":["leftTriads","melodyOverChords"], "timing":["handDialogue"]},
+    {"pitch":["chordsWithBass"], "timing":["homorhythm","handDialogue"]},
+    {"pitch":["chordChanges","chromaticColour"], "timing":["melodyOverChords"]},
+    {"pitch":["seventhVoicing","independentHands"], "timing":["syncopation","ties"]},
+    {"pitch":["independentHands"], "timing":["swingComping","tripletPickup","compound"]}
+  ],
+  "guitar": [
+    {"pitch":["heldPower"], "timing":["quarterPower"]},
+    {"pitch":["powerChanges"], "timing":["eighthPower","palmMute"]},
+    {"pitch":["chromaticPower","triadArpeggio"], "timing":["palmMute"]},
+    {"pitch":["majorMinorArpeggio","seventhArpeggio"], "timing":["powerChanges"]},
+    {"pitch":["triadArpeggio"], "timing":["syncopatedPower","sixteenthPower","ties"]},
+    {"pitch":["fifthSixthLine","seventhArpeggio"], "timing":["shuffleRiff","rhythmChart"]}
+  ]
+}

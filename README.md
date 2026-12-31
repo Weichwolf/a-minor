@@ -17,6 +17,10 @@ podman exec a-minor-dev python backend/manage.py allow_email name@example.org
 
 [Sign in locally](http://localhost:8080/training/) using the code in the state directory's `outbox/`. After adding music, run `podman exec a-minor-dev python backend/manage.py scan_music`. Keep libraries, recordings and state outside Git.
 
+## Local coaching
+
+Run `podman exec a-minor python backend/manage.py coach name@example.org` for a private JSON report. Append `--instrument keys --minutes 30 --focus timing` to preview a change. Add `--apply` to save it. Use `--instrument guitar --reset --apply` to restore defaults without clearing progress. See `coach --help` for piece priorities and notes. No external service is involved.
+
 ## Development
 
 Use Node.js 20.19 or later. Browser features use shared components and music engines in `frontend/`. Django manages accounts, the library and progress in `backend/`.

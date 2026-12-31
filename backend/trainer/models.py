@@ -20,7 +20,10 @@ class Progress(models.Model):
     section = models.PositiveIntegerField(default=0)
     tempo = models.PositiveSmallIntegerField(default=70)
     passes = models.PositiveSmallIntegerField(default=0)
-    due = models.DateField(null=True)
+    review_day = models.PositiveIntegerField(null=True)
+    peak = models.PositiveSmallIntegerField(default=0)
+    bridge = models.BooleanField(default=False)
+    repair_bar = models.PositiveIntegerField(null=True)
     updated = models.DateTimeField(auto_now=True)
     best_score = models.PositiveSmallIntegerField(null=True)
     best_file = models.BinaryField(null=True)
@@ -50,3 +53,16 @@ class LoginCode(models.Model):
     challenge = models.CharField(max_length=43, unique=True)
     digest = models.CharField(max_length=64)
     issued = models.DateTimeField()
+
+
+class StudyPlan(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    role = models.CharField(max_length=8)
+    minutes = models.PositiveSmallIntegerField(default=30)
+    focus = models.CharField(max_length=32, default='auto')
+    priority = models.ForeignKey(Piece, null=True, on_delete=models.SET_NULL)
+    note = models.CharField(max_length=300, blank=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'role'], name='one_plan_per_role')]

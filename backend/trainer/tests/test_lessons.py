@@ -1,10 +1,14 @@
 from datetime import timedelta
-from unittest.mock import patch
+import json
+from io import StringIO
+
+from django.core.management import call_command, CommandError
+from django.db.models import F
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
 from .. import course, performance
-from ..models import Piece, Attempt, Progress
+from ..models import Piece, Attempt, Progress, StudyPlan
 from . import GOOD
 
 
@@ -33,7 +37,7 @@ class Lessons(TestCase):
         self.play()
         self.assertEqual(self.state()['tasks'][0]['piece'],'one')
         self.play(grade=75)
-        self.assertEqual(Progress.objects.get().tempo,50)
+        self.assertEqual(Progress.objects.get().tempo,60)
         self.assertEqual(self.state()['done'],3)
 
     def test_full_tempo_and_recall_on_separate_days(self):
@@ -45,16 +49,98 @@ class Lessons(TestCase):
         self.assertEqual((state.tempo,state.passes),(100,1))
         course.record(self.a,'keys',self.state()['library'][0],GOOD)
         self.assertEqual(Progress.objects.get().passes,1)
-        with patch('trainer.course.timezone.localdate',return_value=state.due):
+        def skip(days):
+            Attempt.objects.update(created=F('created')-timedelta(days=days))
+
+        def full(**values):
+            course.record(self.a, 'keys', self.state()['library'][0], {**GOOD, **values})
+
+        skip(20)
+        full()
+        self.assertEqual(Progress.objects.get().passes, 2)
+        skip(30)
+        full()
+        self.assertEqual(Progress.objects.get().passes, 2)
+        for _ in range(2):
+            skip(1)
+            full()
+        self.assertTrue(self.state()['library'][0]['secure'])
+        for _ in range(6):
+            skip(1)
+            full()
+        skip(1)
+        full(worst=6, pitch=36)
+        self.assertEqual(Progress.objects.get().section, 1)
+        self.assertEqual(Progress.objects.get().passes, 0)
+
+    def test_bridges_repairs_and_original_tempo(self):
+        for _ in range(4):
             self.play()
-            self.assertEqual(Progress.objects.get().passes,2)
-        with patch('trainer.course.timezone.localdate',return_value=state.due+timedelta(days=3)):
-            self.play()
-            self.assertEqual(Progress.objects.get().passes,3)
-        with patch('trainer.course.timezone.localdate',return_value=state.due+timedelta(days=10)):
-            self.play(worst=6,pitch=36)
-            self.assertEqual(Progress.objects.get().section,1)
-            self.assertEqual(Progress.objects.get().passes,0)
+        task = self.state()['tasks'][0]
+        self.assertEqual((task['stage'], task['start'], task['end']), ('bridge', 2, 6))
+        self.play()
+        self.assertEqual(self.state()['tasks'][0]['stage'], 'pair')
+        self.play()
+        self.assertTrue(self.state()['tasks'][0]['whole'])
+        self.play()
+        self.play()
+        self.play(grade=94)
+        self.assertEqual(Progress.objects.get().passes, 0)
+        self.piece.parts['keys']['played'] = [0, 6]
+        self.piece.save()
+        self.play(grade=60, worst=6)
+        repair = self.state()['library'][0]
+        self.assertEqual((repair['start'], repair['end']), (5, 7))
+
+    def test_grade_five_and_time_blocks(self):
+        self.piece.grade = 5
+        self.piece.save()
+        Progress.objects.create(user=self.a, role='keys', piece=self.piece, section=2, tempo=100)
+        self.play(grade=97, seconds=720)
+        self.assertEqual(Progress.objects.get().passes, 0)
+        self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
+        self.play(seconds=300)
+        state = self.state()
+        self.assertEqual(state['seconds'], 1020)
+        self.assertEqual(state['tasks'][0]['block'], 'full')
+        self.assertEqual(state['skills'][0]['recent'], 100)
+        self.play(grade=98)
+        self.assertEqual(Progress.objects.get().passes, 1)
+        self.assertEqual(self.state()['milestones'][-1]['days'], 600)
+        self.assertEqual(self.state()['calendar']['shared']['week'], 1)
+        self.assertEqual(course.plan(self.a, 'guitar')['seconds'], 0)
+
+    def test_local_coach_preview_apply_and_reset(self):
+        self.a.email = 'a@example.org'
+        self.a.save()
+
+        def run(*args):
+            stream = StringIO()
+            call_command('coach', self.a.email, *args, stdout=stream)
+            return json.loads(stream.getvalue())
+
+        self.assertEqual(run()['mode'], 'report')
+        change = ['--instrument', 'keys', '--minutes', '15', '--focus', 'timing',
+                  '--piece', 'one', '--note', 'Count aloud']
+        self.assertEqual(run(*change)['keys']['settings']['minutes'], 15)
+        self.assertFalse(StudyPlan.objects.exists())
+        run(*change, '--apply')
+        state = self.state()
+        self.assertEqual((state['goal'], state['note']), (15, 'Count aloud'))
+        self.assertEqual(state['tasks'][1]['focus'], 'timing')
+        self.assertEqual(course.plan(self.a, 'guitar')['goal'], 30)
+        self.assertEqual(course.plan(self.b, 'keys')['goal'], 30)
+        self.play()
+        with self.assertRaises(CommandError):
+            run('--instrument', 'keys', '--piece', 'missing', '--apply')
+        for _ in range(2):
+            course.record(self.a, 'keys', self.state()['library'][0], dict(GOOD, grade=72))
+        report = run()['keys']
+        self.assertEqual(report['periods'][0]['attempts'], 3)
+        self.assertEqual(report['recurringBars'], [dict(piece='one', bar=1, attempts=2)])
+        run('--instrument', 'keys', '--reset', '--apply')
+        self.assertEqual(self.state()['goal'], 30)
+        self.assertEqual(Attempt.objects.count(), 3)
 
     def test_private_routes_and_validated_attempts(self):
         self.assertContains(self.client.get('/'),'Login')
