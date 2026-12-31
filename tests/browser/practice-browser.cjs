@@ -29,7 +29,11 @@ module.exports=async(browser,base)=>{
     const level=language==='de'?'Stufe':'Level';
     assert.deepEqual(await page.locator('#practice-grade option').allTextContents(),Array.from({length:6},(_,i)=>level+' '+i));
     assert.equal(await page.locator('#practice-grade').evaluate(e=>e.parentElement.firstChild.textContent.trim()),level);
-    assert((await page.locator('h1').innerText()).includes(level+' '+grade));assert((await page.locator('.sheet .lead').innerText()).includes(p.time));
+    const heading=await page.locator('.sheet h1').innerText();
+    assert.match(heading,/^Form /);
+    assert(!heading.includes(level+' '+grade));
+    assert(heading.includes(p.uniqueBars+(language==='de'?' notierte / ':' written / ')+p.bars));
+    assert((await page.locator('.sheet .lead').innerText()).includes(p.time));
     assert(!/\bGrade\b/.test(await page.locator('main').innerText()));
     assert.equal(await page.locator('.practice-description').count(),1);assert.equal(await page.locator('#practice-grade option').count(),6);assert.equal(await page.locator('#practice-style option').count(),7);assert.equal(await page.locator('#practice-style option:enabled').count(),stylesByGrade[grade].length);assert.equal(await page.inputValue('#practice-style'),style);assert.equal(p.style,style);
     const id='0x'+(100+grade).toString(16).padStart(8,'0').toUpperCase();assert.equal(new URL(page.url()).hash.split('/').at(-1),id);assert((await page.title()).includes(id));
@@ -38,6 +42,15 @@ module.exports=async(browser,base)=>{
    }
   }
   await page.selectOption('#language','de');
+  await go('guitar',5,31,'progressive');
+  const form=page.locator('.sheet h1 .practice-form');
+  const originalForm=await form.innerText();
+  for(const open of [false,true,false]){
+    if(await page.locator('.sheet details').evaluate(el=>el.open)!==open)await page.click('.sheet summary');
+    assert(await form.isVisible());
+    assert.equal(await form.innerText(),originalForm);
+    assert.equal(await page.locator('.practice-description').isVisible(),open);
+  }
   await go('keys',4,31,'progressive');
   assert(await page.locator('.rep-section svg.score').first().evaluate(svg=>{
    const number=svg.querySelector('.measure'),staff=svg.querySelector('.staff'),letter=svg.querySelector('.section'),chord=svg.querySelector('.chord');
