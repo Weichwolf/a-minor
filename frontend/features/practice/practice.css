@@ -14,7 +14,7 @@
 @media print{:root{color-scheme:light;background:white;--mute:#444;--line:#ddd;--acc:#111}@page{size:A4;margin:12mm}body{background:white;font-size:10pt;color:#111}nav.top,footer,.rep-player,.rep-downloads{display:none!important}main{width:100%;max-width:none;padding:0}h1{font-size:21pt}.lead{font-size:11pt}.rep-section .svg{overflow:visible}svg.score{max-width:100%;height:auto;break-inside:avoid}#practice-piece>p:not(.lead){display:none}}
 @media print{.rep-section .scorewrap{zoom:.85}}
 #practice-controls .row label,#practice-controls select{max-width:100%}
-.practice-piece>h1{font-size:1.2rem}.practice-description{max-width:125ch;font-size:.95rem;line-height:1.65;margin:8px 0}
+.practice-description{max-width:125ch;font-size:.95rem;line-height:1.65;margin:8px 0}
 #practice-controls{display:contents}.rep-player .row{gap:8px 14px}.rep-player select{max-width:100%}.rep-player .rep-status:empty{display:none}
 .practice-piece svg.score{max-width:100%;height:auto}
 .rep-downloads select{max-width:180px}
@@ -35,7 +35,7 @@
   body:has(.practice-piece){display:flex;flex-direction:column;height:100dvh}
   body:has(.practice-piece) footer{border:0;padding:0 2vw 8px;font-size:12px;margin:0}
   main:has(.practice-piece){width:100%;min-height:0;flex:1;padding:16px 2vw 8px}
-  .practice-form{font-weight:400}
+  .practice-piece>h1,.practice-form{font-size:14px;font-weight:400;letter-spacing:normal}
   .practice-piece{display:grid;grid-template-columns:clamp(336px,26vw,390px) minmax(0,1fr);gap:16px;height:100%;grid-template-rows:minmax(0,1fr)}
   .practice-piece .rep-player{border:1px solid var(--line);background:var(--card);padding:0 16px 14px;margin:0;font-size:14px;overflow:auto;scrollbar-width:thin;scroll-padding-top:130px}
   .practice-piece :is(select,button,input[type=number]){min-height:36px;padding:6px 9px;text-overflow:ellipsis}
