@@ -32,7 +32,7 @@ export function progress(plan){
     <p>Durchschnitt der letzten fünf gewerteten Versuche je Bereich im Vergleich zu den fünf davor. Ein Strich bedeutet, dass noch keine Werte vorliegen.</p>
     ${Object.entries(metrics).map(([key,name])=>`<div class="entry"><b>${name}</b><small>zuvor ${rate(trends[key].previous)}</small>
       <strong>${rate(trends[key].recent)}</strong></div>`).join('')}
-    <h2>Generatorübungen nach Stufe</h2>
+    <h2>Spieltechniken nach Stufe</h2>
     ${skills.map(s=>`<div class="entry"><span>${esc(i18n.t('focus_'+s.skill))}</span><small>${level(s.grade)} · ${s.count}×</small>
-      <small>zuvor ${rate(s.previous)}</small><strong>${rate(s.recent)}</strong></div>`).join('')||'<p>Nach deiner ersten Generatorübung erscheint hier der geübte Schwerpunkt.</p>'}`;
+      <small>zuvor ${rate(s.previous)}</small><strong>${rate(s.recent)}</strong></div>`).join('')||'<p>Hier erscheinen die Schwerpunkte der ausgewerteten Passagen.</p>'}`;
 }

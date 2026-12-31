@@ -26,7 +26,7 @@ export default function createBookmarks(currentPiece, storage) {
       !string(p.id,100)||!string(p.title,200)||!Object.hasOwn(M.SCALES,p.scale)||!Object.hasOwn(M.KEYS,p.key)||p.root!==p.key.replace(/m$/,'')||
       !Number.isFinite(p.tempo)||p.tempo<30||p.tempo>300||!Number.isInteger(p.maxFret)||p.maxFret<0||p.maxFret>24||
       !Array.isArray(p.sections)||!p.sections.length||p.sections.length>64||!string(p.form,128))fail();
-    if(![3,4,5,6,7,8].includes(p.generatorVersion)||!Composer.styles.includes(p.style)||p.requestedStyle!==p.style||
+    if(![3,4,5,6,7,8,9].includes(p.generatorVersion)||!Composer.styles.includes(p.style)||p.requestedStyle!==p.style||
       Composer.instruments.some(role=>!PracticeCurriculum[p.grade].skills[role].includes(role==='guitar'?(guitarFocusAliases[p.roleFocus?.[role]]??p.roleFocus?.[role]):p.roleFocus?.[role])))fail();
     if(p.generatorVersion>=6&&!['pulse','paired','space'].includes(p.rhythmicFigure))fail();
     if(p.generatorVersion>=7&&!PracticeRecipes.recipes[p.style]?.some(recipe=>recipe.id===p.recipe))fail();

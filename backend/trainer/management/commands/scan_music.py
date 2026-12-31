@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from trainer.library import checked, identity, metadata, root
+from trainer.library import checked, identity, metadata, root, studies
 from trainer.models import Piece
 
 
@@ -8,6 +8,7 @@ class Command(BaseCommand):
     help = 'Index local MIDI files without publishing or copying them.'
 
     def handle(self, **kwargs):
+        self.update('Generator', dict(studies()))
         for collection in ('Gigajam', 'MIDI'):
             folder = root(collection)
             if not folder.is_dir():
@@ -22,8 +23,11 @@ class Command(BaseCommand):
                     found[identity(path, collection)] = metadata(path, collection)
                 except Exception as error:
                     raise CommandError(f'{file.name}: {error}') from error
-            with transaction.atomic():
-                Piece.objects.filter(collection=collection).exclude(pk__in=found).update(active=False)
-                for key, fields in found.items():
-                    Piece.objects.update_or_create(pk=key, defaults=fields)
-            self.stdout.write(f'{collection}: {len(found)}')
+            self.update(collection, found)
+
+    @transaction.atomic
+    def update(self, collection, found):
+        Piece.objects.filter(collection=collection).exclude(pk__in=found).update(active=False)
+        for key, fields in found.items():
+            Piece.objects.update_or_create(pk=key, defaults=fields)
+        self.stdout.write(f'{collection}: {len(found)}')

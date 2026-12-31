@@ -1,7 +1,7 @@
 import {level,progress} from './progress.js';
 import {instrumentTitle} from '../../i18n/instruments.js';
 import {escapeMarkup as esc} from '../../core/escape.js';
-import {generated} from '../../core/generator/drill.js';
+import {generated,archived} from '../../core/generator/drill.js';
 import {prepare} from '../../core/performance/sequence.js';
 import {createPlayer} from '../../components/player/player.js';
 import {createMixer, bindMaster} from '../../components/mixer/mixer.js';
@@ -20,7 +20,7 @@ import MidiScore from '../../core/notation/midi-score.js';
   const text=(id,value)=>$(id).textContent=value;
   const label=t=>t.whole?'Ganzes Stück':'Takt '+(t.start+1)+(t.end>t.start+1?'–'+t.end:'');
   const kind=t=>({bridge:'Übergang',pair:'Verbindung',repair:'Schwachstelle'})[t.stage]||
-    (t.block==='warmup'?'Einspielen':!t.piece?'Transfer':t.due===0?'Wiederholung':t.whole?'Durchlauf':'Passage');
+    (t.block==='warmup'?'Einspielen':t.block==='transfer'?'Transfer':t.due===0?'Wiederholung':t.whole?'Durchlauf':'Passage');
   const rank=t=>t.secure?'Sicher':t.passes?'Festigen':t.whole?'Durchlauf':(t.section+' / '+t.total+' Passagen');
   function notice(message=''){
     $('notice').hidden=!message;text('notice',message);
@@ -47,9 +47,10 @@ import MidiScore from '../../core/notation/midi-score.js';
   function rows(){
     $('catalog').setAttribute('aria-pressed',!showPast);$('past').setAttribute('aria-pressed',showPast);
     $('grade').hidden=showPast;
+    $('archive').hidden=!showPast||!plan.archive;
     const items=showPast?plan.history.map(({task:t,date,score,result})=>
       `<div class="entry"><span>${esc(t.title)} · ${label(t)}</span><small>${date}</small><small>${t.speed} % Tempo · ${result.pitch} % Treffer · ${result.timing} % Timing${result.jitter!=null?' · Jitter '+result.jitter+' ms':''}${result.correction!=null?' · Nulllinie '+result.correction+' ms':''}</small><strong>${score} %</strong></div>`):
-      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${t.source} · ${rank(t)} ${download(t)}</small><small>${t.due===0?'Heute wiederholen':t.due?'In '+t.due+' Übungstagen':label(t)}</small><button data-pick="${i}">Üben →</button></div>`);
+      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${rank(t)} ${download(t)}</small><small>${t.due===0?'Heute wiederholen':t.due?'In '+t.due+' Übungstagen':label(t)}</small><button data-pick="${i}">Üben →</button></div>`);
     $('rows').innerHTML=items.join('')||'<p>Hier sind noch keine Einträge.</p>';
     disable();
   }
@@ -85,7 +86,7 @@ import MidiScore from '../../core/notation/midi-score.js';
       label:`Bestwert · ${run.task.piece?label(run.task):'Techniktraining'} · ${run.grade} % · Tempo ${run.task.speed} % · ${run.date}`,
       open(){
         if(!run.take)return {result:{...run.result,grade:run.grade}};
-        const data=run.task.piece?music:generated(run.task,role);
+        const data=run.task.piece?music:archived(run.task,role);
         const sequence=prepare(data,run.task,role,false);
         return {take:run.take,sequence,role,bars:timeline(data,run.task,sequence)};
       }
@@ -96,7 +97,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     const ticket=++selection;
     selected=task=t;music=segment=null;
     notice();text('feedback','');$('result').hidden=true;$('sheet').hidden=true;
-    text('kind',kind(t)+' · '+t.source+' · '+level(t.grade));
+    text('kind',kind(t)+' · '+level(t.grade));
     text('title',t.title);text('position',label(t));text('tempo',t.speed+' %');
     player.reset();
     mixer=createMixer(role);
@@ -104,35 +105,29 @@ import MidiScore from '../../core/notation/midi-score.js';
     dashboard();
     const last=plan.history.find(a=>a.task.piece===t.piece);
     const weakness=plan.weak==='pitch'?'Tonwechsel':'Einsätze';
-    const tip=!t.piece?'Übertrage den Schwerpunkt auf eine neue Figur. Danach geht es zurück zum Stück.':
+    const tip=t.skill?i18n.t('focus_'+t.skill):
       t.due!=null?'Bisher '+t.passes+' erfolgreiche Durchläufe im Originaltempo.':
       last&&last.score<85?'Achte auf Takt '+(last.result.worst+1)+'. '+(last.result.timing<last.result.pitch?
         'Zähle die Schläge laut mit und halte den Puls auch in den Pausen.':'Bereite den nächsten Griff schon vor dem Wechsel vor.'):
       plan.history.length&&plan.averages[plan.weak]<85?'Dein Schwerpunkt heute: '+weakness+'.': '';
     text('why',tip);
-    text('advice',!t.piece?'Lade Technikübung …':t.due===0?'Spiele ohne vorheriges Anhören. So prüfst du, was du behalten hast.':
+    text('advice',t.due===0?'Spiele ohne vorheriges Anhören. So prüfst du, was du behalten hast.':
       t.whole?'Verbinde die Abschnitte und halte den Puls bis zum Schluss. Ab '+t.threshold+' % im Originaltempo folgt die Wiederholung an einem anderen Tag.':
       'Höre zuerst zu, dann übernimm deine Stimme. Ab 85 % steigt das Tempo, ab 90 % bei mindestens 85 % Tempo geht es weiter.');
     try{
-      const data=t.piece?await api(t.piece+'/music'):generated(t,role);
+      const data=await api(t.piece+'/music');
       if(ticket!==selection)return;
+      if(data.seed!=null)Object.assign(data,generated(data,role));
       music=data;segment=prepare(data,t,role,false);
       if(!segment.targets.length)throw Error('In diesem Abschnitt fehlen Noten.');
       if(t.whole&&t.source==='Gigajam')$('advice').append(' Dein bester Durchlauf wird als Gigajam-Datei gespeichert.');
-      if(!t.piece){
-        text('advice',(t.focus==='pitch'?'Treffsicherheit':'Timing')+' · '+i18n.t('focus_'+t.skill));
-        text('position','Abschnitt '+data.section+' · Takt '+data.score.startBar+'–'+(data.score.startBar+3));
-      }
       if(t.pdf||data.link){
         $('sheet').hidden=false;$('sheet').href=t.pdf?url(t.piece+'/pdf'):data.link;
         text('sheet',t.pdf?'Noten als PDF ↗':'Zur Partitur ↗');
       }
       text('tempo',Math.round(60/segment.pulse)+' BPM · '+t.speed+' %');
       engrave();
-      try{
-        const runs=t.piece?data.runs:await api('drills');
-        if(ticket===selection&&runs?.length)restoreRuns(runs,t);
-      }catch{if(ticket===selection)notice('Gespeicherte Auswertung nicht verfügbar.');}
+      if(data.runs?.length)restoreRuns(data.runs,t);
     }catch(e){if(ticket===selection){music=null;notice(e.message);}}
     disable();
   }
@@ -142,6 +137,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     try{
       const [state]=await Promise.all([api('plan'),i18n.ready]);
       if(ticket!==selection)return;
+      if(!state.tasks.length){notice('Keine Stücke verfügbar. Bitte Bibliothek einlesen.');return;}
       plan=state;
       $('board').hidden=false;
       for(const el of $('roles').children)el.setAttribute('aria-pressed',el.dataset.role===role);
@@ -229,6 +225,17 @@ import MidiScore from '../../core/notation/midi-score.js';
   }
   $('views').onclick=e=>{if(e.target.dataset.view&&!player.busy&&!pending)view(e.target.dataset.view);};
   $('rows').onclick=e=>{if(e.target.dataset.pick){view('today');choose(plan.library[e.target.dataset.pick]);$('title').scrollIntoView({block:'center'});}};
+  $('archive').onclick=async()=>{
+    const ticket=selection;
+    try{
+      const runs=await api('drills');
+      if(ticket!==selection||player.busy||pending||!runs.length)return;
+      view('today');
+      restoreRuns(runs,task);
+      $('analysis-view').click();
+      $('analysis').scrollIntoView({block:'center'});
+    }catch{notice('Gespeicherte Auswertung nicht verfügbar.');}
+  };
   $('next').onclick=()=>choose(plan.tasks[0]);
   $('listen').onclick=()=>start(true);
   $('play').onclick=()=>start(false);

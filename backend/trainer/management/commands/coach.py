@@ -14,7 +14,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('email')
-        parser.add_argument('--instrument', choices=insights.SKILLS)
+        parser.add_argument('--instrument', choices=insights.ROLES)
         parser.add_argument('--minutes', type=int)
         parser.add_argument('--focus', choices=['auto', 'pitch', 'timing'])
         parser.add_argument('--piece', help='Active piece ID or auto')
@@ -38,7 +38,7 @@ class Command(BaseCommand):
         if note is not None and len(note) > 300:
             raise CommandError('Use at most 300 characters.')
         report = {'mode': 'applied' if apply else 'preview' if edit or reset else 'report'}
-        for role in [instrument] if instrument else insights.SKILLS:
+        for role in [instrument] if instrument else insights.ROLES:
             plans = StudyPlan.objects.filter(user=user, role=role)
             config = plans.first() or StudyPlan(user=user, role=role)
             if reset:

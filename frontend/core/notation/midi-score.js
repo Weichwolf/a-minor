@@ -48,7 +48,11 @@ function voice(events,len,flats){
 }
 
 function sections(music,task,role){
-  if(music.score)return [music.score];
+  if(music.sections)return music.sections.flatMap(section=>{
+    const offset=section.startBar-1,start=Math.max(task.start,offset);
+    const end=Math.min(task.end,offset+section.bars.length);
+    return start<end?[{...section,startBar:start+1,bars:section.bars.slice(start-offset,end-offset)}]:[];
+  });
   const result=[];
   let held=[];
   for(let i=task.start;i<task.end;i++){
