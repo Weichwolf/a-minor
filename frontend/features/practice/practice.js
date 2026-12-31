@@ -69,10 +69,7 @@ export default function createPractice(bookmarks, storage, C=Composer) {
     if(!instruments.includes(instrument))return instrumentPicker();
     const previous=saved[instrument],g=gText===undefined?previous?.grade:Number(gText),grade=validGrade(g)?g:0;
     const candidate=validStyle(styleText)?styleText:previous?.style??'rock',requested=nText===undefined?gText===undefined?previous?.seed:undefined:Number(nText);
-    // An archived score is immutable, including styles formerly available in
-    // lower grades. New pieces and ordinary deep links use today's curriculum.
-    const archived=validSeed(requested)?bookmarks.fromURL(link(instrument,grade,requested,candidate)):null;
-    const style=archived?candidate:C.styleForGrade(grade,candidate),n=validSeed(requested)?requested:nextSeed(instrument,grade,style,previous?.seed);
+    const style=C.styleForGrade(grade,candidate),n=validSeed(requested)?requested:nextSeed(instrument,grade,style,previous?.seed);
     const url=link(instrument,grade,n,style);history.replaceState(null,'',url);saved[instrument]={grade,seed:n,style};
     try{(storage ?? localStorage).setItem(K,JSON.stringify(saved));}catch{}
     const bookmark=bookmarks.fromURL(url),result=bookmark?{piece:bookmark.piece,score:bookmark.piece,bytes:Generator.encode(bookmark.piece)}:C.generate(grade,n,style);

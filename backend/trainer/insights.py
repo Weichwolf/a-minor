@@ -48,7 +48,11 @@ def metrics(values):
 
 def evidence(history, recent, today):
     totals = defaultdict(int)
-    for block, seconds in history.filter(created__date=today).values_list('task__block', 'result__seconds'):
+    transfer = None
+    today_runs = history.filter(created__date=today).values_list('task__block', 'result__seconds', 'piece_id')
+    for block, seconds, piece in today_runs:
+        if block == 'transfer' and transfer is None:
+            transfer = piece
         totals[block or 'study'] += seconds or 0
     skills = defaultdict(list)
     for grade, skill, score in history.filter(task__has_key='skill').values_list(
@@ -59,7 +63,8 @@ def evidence(history, recent, today):
     for name, filters in [('full', dict(task__whole=True, task__speed=100)),
                           ('review', dict(task__block='review')), ('transfer', dict(task__block='transfer'))]:
         trends[name] = metrics(list(history.filter(**filters).values_list('score', flat=True)[:10]))
-    return dict(seconds=sum(totals.values()), blocks=dict(totals), skills=profile, trends=trends)
+    return dict(seconds=sum(totals.values()), blocks=dict(totals), skills=profile, trends=trends,
+                transferPiece=transfer)
 
 
 def coaching_history(user, role):

@@ -15,23 +15,21 @@ import PracticeRecipes from '../../core/generator/recipes.js';
 import {link, pieceTitle} from '../../components/piece/links.js';
 
 export default function createBookmarks(currentPiece, storage) {
-  const K='a-minor-bookmarks',schema='a-minor-bookmarks',version=2,M=Music,N=Notation,t=k=>i18n.t(k);
+  const K='a-minor-bookmarks',schema='a-minor-bookmarks',version=3,M=Music,N=Notation,t=k=>i18n.t(k);
   const clone=x=>JSON.parse(JSON.stringify(x));
   const fail=()=>{throw Error('Invalid bookmark file');},string=(s,max)=>typeof s==='string'&&s.length<=max;
   let entries=[],storageInvalid=false;
   function validatePiece(p){
-    // Saved scores keep their original notes; former guitar focus names remain readable.
-    const guitarFocusAliases={triadStrum:'triadArpeggio',majorMinorStrum:'majorMinorArpeggio',seventhStrum:'seventhArpeggio',syncopatedStrum:'syncopatedPower',fifthSixth:'fifthSixthLine'};
     if(!p||!Number.isInteger(p.grade)||p.grade<0||p.grade>5||!PracticePatterns.validSeed(p.seed)||
       !string(p.id,100)||!string(p.title,200)||!Object.hasOwn(M.SCALES,p.scale)||!Object.hasOwn(M.KEYS,p.key)||p.root!==p.key.replace(/m$/,'')||
       !Number.isFinite(p.tempo)||p.tempo<30||p.tempo>300||!Number.isInteger(p.maxFret)||p.maxFret<0||p.maxFret>24||
       !Array.isArray(p.sections)||!p.sections.length||p.sections.length>64||!string(p.form,128))fail();
-    if(![3,4,5,6,7,8,9].includes(p.generatorVersion)||!Composer.styles.includes(p.style)||p.requestedStyle!==p.style||
-      Composer.instruments.some(role=>!PracticeCurriculum[p.grade].skills[role].includes(role==='guitar'?(guitarFocusAliases[p.roleFocus?.[role]]??p.roleFocus?.[role]):p.roleFocus?.[role])))fail();
-    if(p.generatorVersion>=6&&!['pulse','paired','space'].includes(p.rhythmicFigure))fail();
-    if(p.generatorVersion>=7&&!PracticeRecipes.recipes[p.style]?.some(recipe=>recipe.id===p.recipe))fail();
-    if(p.generatorVersion>=4&&M.SCALES[p.harmonyScale]?.iv.length!==7)fail();
-    if(p.generatorVersion>=5&&(!PracticeMotifs.families[p.style]?.some(f=>f.id===p.motifFamily)||p.musicalAccent!==null&&p.musicalAccent!==PracticeMotifs.accents[p.style]))fail();
+    if(p.generatorVersion!==Composer.version||!Composer.availableStyles(p.grade).includes(p.style)||p.requestedStyle!==p.style||
+      Composer.instruments.some(role=>!PracticeCurriculum[p.grade].skills[role].includes(p.roleFocus?.[role])))fail();
+    if(!['pulse','paired','space'].includes(p.rhythmicFigure))fail();
+    if(!PracticeRecipes.recipes[p.style]?.some(recipe=>recipe.id===p.recipe))fail();
+    if(M.SCALES[p.harmonyScale]?.iv.length!==7)fail();
+    if((!PracticeMotifs.families[p.style]?.some(f=>f.id===p.motifFamily)||p.musicalAccent!==null&&p.musicalAccent!==PracticeMotifs.accents[p.style]))fail();
     if(p.style==='blues'&&(p.harmonyScale!=='major'||p.chorusBars!==12||!Number.isInteger(p.choruses)||p.choruses<2||p.bars!==12*p.choruses))fail();
     if(p.id!==`practice-${p.grade}-${p.style}-${p.seed}`)fail();
     if(p.contrasting!==undefined&&typeof p.contrasting!=='boolean')fail();
@@ -63,7 +61,7 @@ export default function createBookmarks(currentPiece, storage) {
       if(!string(s.name,4)||!/^(?:[ABC]′?|[SO])$/.test(s.name)||s.time!==p.time||!Array.isArray(s.bars)||![4,8].includes(s.bars.length)||s.startBar!==count+1||s.startBeat!==beat)fail();
       if(s.variationOf!==undefined&&(s.name!==s.variationOf+'′'||!names.has(s.variationOf)))fail();
       if(s.character!==undefined){const allowed={guitar:['riff','melody','arpeggio','power','chords','rest'],keys:['riff','melody','arpeggio','chords'],bass:['support','moving'],drums:['lightGroove','build','riffGroove']};for(const role of Object.keys(allowed))if(!allowed[role].includes(s.character?.[role]))fail();}
-      if(p.generatorVersion>=6&&!Composer.instruments.includes(s.character?.lead))fail();
+      if(!Composer.instruments.includes(s.character?.lead))fail();
       M.meter(s.time,s.groups);
       for(const b of s.bars){
         if(b.number!==++count||b.time!==p.time||b.key!==p.key||!string(b.chord,80))fail();
@@ -82,7 +80,7 @@ export default function createBookmarks(currentPiece, storage) {
     }
     const unique=p.sections.filter((s,i,ss)=>ss.findIndex(x=>x.name===s.name)===i).reduce((n,s)=>n+s.bars.length,0);
     if(count>256||count!==p.bars||unique!==p.uniqueBars||p.sections.map(s=>s.name).join('')!==p.form)fail();
-    if(p.generatorVersion>=6&&(!Number.isFinite(p.durationSeconds)||Math.abs(p.durationSeconds-PracticeDesign.seconds(p))>1e-7||!Number.isFinite(p.targetDurationSeconds)||p.targetDurationSeconds<=0||p.targetDurationSeconds>3600))fail();
+    if((!Number.isFinite(p.durationSeconds)||Math.abs(p.durationSeconds-PracticeDesign.seconds(p))>1e-7||!Number.isFinite(p.targetDurationSeconds)||p.targetDurationSeconds<=0||p.targetDurationSeconds>3600))fail();
     Generator.encode(p);return p;
   }
   function validate(text){
@@ -99,7 +97,7 @@ export default function createBookmarks(currentPiece, storage) {
   }
   // Storage is read after all modules have initialized, because validation shares URL rules.
   let loaded=false;
-  function load(){if(loaded)return;loaded=true;storageInvalid=false;try{const text=(storage ?? localStorage).getItem(K);if(text){const data=JSON.parse(text);if(!(data?.schema===schema&&data.version===1))entries=validate(text);}}catch{entries=[];storageInvalid=true;}}
+  function load(){if(loaded)return;loaded=true;storageInvalid=false;try{const text=(storage ?? localStorage).getItem(K);if(text){const data=JSON.parse(text);if(data?.version===version)entries=validate(text);}}catch{entries=[];storageInvalid=true;}}
   function serialize(list=entries){return JSON.stringify({schema,version,bookmarks:list},null,2);}
   function commit(list){if(storageInvalid)throw Error('Invalid stored bookmarks');(storage ?? localStorage).setItem(K,JSON.stringify({schema,version,bookmarks:list}));entries=list;}
   const all=()=>{load();return clone(entries);};
@@ -118,7 +116,7 @@ export default function createBookmarks(currentPiece, storage) {
     const cell=value=>{let s=String(value??'');if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
     return '\uFEFF'+[fields,...entries.map(e=>{
       const p=e.piece,d=PracticeInfo.describe(p,e.instrument);
-      return[p.id,p.seed,p.generatorVersion??1,e.instrument,p.grade,p.requestedStyle??'legacy',p.style??'legacy',p.root,p.scale,p.key,p.tempo,p.time,p.durationSeconds??PracticeDesign.seconds(p),p.targetDurationSeconds??'',p.form,p.bars,p.uniqueBars,d.sectionLengths.join(' | '),d.progressions.join(' | '),d.melodicIntervals.map(x=>x.semitones).join(' | '),d.harmonicIntervals.join(' | '),d.rhythms.join(' | '),d.focus,e.name,e.note,e.createdAt,base+e.url];
+      return[p.id,p.seed,p.generatorVersion,e.instrument,p.grade,p.requestedStyle,p.style,p.root,p.scale,p.key,p.tempo,p.time,p.durationSeconds,p.targetDurationSeconds,p.form,p.bars,p.uniqueBars,d.sectionLengths.join(' | '),d.progressions.join(' | '),d.melodicIntervals.map(x=>x.semitones).join(' | '),d.harmonicIntervals.join(' | '),d.rhythms.join(' | '),d.focus,e.name,e.note,e.createdAt,base+e.url];
     })].map(row=>row.map(cell).join(',')).join('\r\n');
   }
   function download(contents,filename,type){const href=URL.createObjectURL(new Blob([contents],{type})),a=document.createElement('a');a.href=href;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);}

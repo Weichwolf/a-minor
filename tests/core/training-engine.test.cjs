@@ -28,7 +28,7 @@ test('guitar measures onsets and fundamental frequencies without mistaking silen
 test('full arrangements silence only the learner and historical takes retain their focus',()=>{
   for(const grade of [0,1,2,3,4,5])for(const role of ['keys','guitar']){
     const skill=AM.practiceComposer.profiles[grade].skills[role][0];
-    const task={grade,skill,seed:38478,start:0,end:4,speed:70};
+    const task={grade,style:'rock',skill,seed:38478,start:0,end:4,speed:70};
     const music=generated(task,role);
     const old=archived(task,role);
     assert.equal(old.bars.length,5);assert(old.parts[role].length);
@@ -211,10 +211,16 @@ test('G2 D3 rejects a brief B3 resonance and ambiguous partials but keeps a sust
 
 test('every indexed score has stable ranges from two-bar repairs to full takes',()=>{
   const index=require('../../frontend/core/generator/transfer.json');
+  assert.equal(new Set(index.map(row=>row.id)).size,index.length);
+  for(const role of ['keys','guitar'])for(const grade of [0,1,2,3,4,5]){
+    const styles=new Set(index.filter(e=>e.role===role&&e.grade===grade).map(e=>e.style));
+    assert.deepEqual(styles,new Set(AM.practiceComposer.availableStyles(grade)));
+  }
   for(const entry of index){
-    const {role,skill,seed,bars,grade,focusBars}=entry;
-    assert.equal(AM.practiceComposer.focusFor(grade,seed,'rock')[role],skill);
+    const {role,style,skill,seed,bars,grade,focusBars}=entry;
+    assert.equal(AM.practiceComposer.focusFor(grade,seed,style)[role],skill);
     const music=generated(entry,role);
+    assert.equal(music.link,'/#/practice/'+role+'/'+grade+'/'+style+'/'+seed);
     assert.equal(music.bars.length,bars+1);
     assert.deepEqual(music.sections.flatMap(s=>s.name===music.focus?
       Array.from({length:s.bars.length/4},(_,i)=>s.startBar-1+4*i):[]),focusBars);

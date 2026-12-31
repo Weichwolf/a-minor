@@ -22,7 +22,7 @@ class Import(TestCase):
             file.with_suffix('.json').write_text('{"grade":2,"channels":{"keys":1}}')
             call_command('scan_music')
             call_command('scan_music')
-            self.assertEqual(Piece.objects.filter(collection='Generator').count(), 40)
+            self.assertEqual(Piece.objects.filter(collection='Generator').count(), 88)
             piece=Piece.objects.get(collection='MIDI')
             self.assertEqual(piece.grade,2)
             self.assertNotIn('guitar',piece.parts)

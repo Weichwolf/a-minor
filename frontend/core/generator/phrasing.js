@@ -165,7 +165,7 @@ function fitTempo(piece,range){
   // headroom when reading, movement and coordination demands coincide.
   const headroom=Math.max(0,measured.combination-1.4)/.6;
   const burstLimits={guitar:[2,3.8,4.2,4.8,6,6.8],keys:[2,3.8,4.2,4.8,6,6.8],bass:[3,3.8,4.2,4.8,5.4,6],drums:[3.5,6,6.5,7,8,9]};
-  if(piece.generatorVersion>=9&&piece.style==='rock'&&piece.grade>=4){
+  if(piece.generatorVersion>=9&&piece.grade>=4){
     // Short sixteenth bursts at 112–120 BPM, still limited by the rest of the band.
     for(const role of ['keys','guitar'])burstLimits[role][piece.grade]=piece.grade===4?7.5:8;
   }

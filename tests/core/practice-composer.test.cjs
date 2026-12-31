@@ -145,7 +145,7 @@ test('guitar develops from fifths to full grips and retains monophonic arpeggios
     if(Array.isArray(n.p)){
       if(n.p.length===2)powers++;
       else{
-       grips++;assert(p.grade>=3&&p.style==='rock'&&n.p.length>=4&&n.p.length<=6);
+       grips++;assert(p.grade>=3&&p.style!=='baroque'&&n.p.length>=4&&n.p.length<=6);
        assert(n.s.every((s,i)=>s===n.s[0]+i));
       }
       assert.equal(M.midi(n.p[1])-M.midi(n.p[0]),7,p.id);
@@ -155,7 +155,7 @@ test('guitar develops from fifths to full grips and retains monophonic arpeggios
    if(section.character.guitar==='power'&&b.guitar.texture==='arpeggio')fallbacks++;
    if(b.keys.notes.some(n=>Array.isArray(n.p)&&n.p.length>=3))keyboardChords++;
    const events=N.events({...b.guitar,time:b.time,swing:b.swing});
-   for(const event of events){const sounding=events.filter(n=>n.t<=event.t+1e-9&&n.t+n.dur>event.t+1e-9).map(n=>n.midi).sort((a,b)=>a-b);assert(sounding.length<=(p.grade>=3&&p.style==='rock'?6:2));if(sounding.length===2)assert.equal(sounding[1]-sounding[0],7);}
+   for(const event of events){const sounding=events.filter(n=>n.t<=event.t+1e-9&&n.t+n.dur>event.t+1e-9).map(n=>n.midi).sort((a,b)=>a-b);assert(sounding.length<=(p.grade>=3&&p.style!=='baroque'?6:2));if(sounding.length===2)assert.equal(sounding[1]-sounding[0],7);}
   }
  }
  assert(grips>100);assert(broken>100);assert(powers>100);assert(fallbacks>0,'non-perfect fifth harmonies are played as arpeggios');assert(keyboardChords>100);

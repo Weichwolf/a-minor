@@ -55,7 +55,7 @@ def media(request, role, pk, kind):
             True, f'{piece.title} - {best.best_score}.{performance.EXTENSIONS[role]}')
         return response
     if kind == 'music' and 'seed' in part:
-        return JsonResponse(dict(seed=part['seed'], grade=piece.grade,
+        return JsonResponse(dict(seed=part['seed'], style=part['style'], grade=piece.grade,
                                  runs=performance.best_runs(request.user, role, piece)))
     folder = library.root(piece.collection)
     try:

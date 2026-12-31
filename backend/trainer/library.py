@@ -172,10 +172,12 @@ def demands(notes, seconds):
 def studies():
     """The index contains only seeds and measured metadata, never a second score."""
     index = json.loads((settings.FRONTEND / 'core/generator/transfer.json').read_text())
+    labels = json.loads((settings.FRONTEND / 'i18n/de.json').read_text())['ui']
     for item in index:
-        grade, seed, bars = item['grade'], item['seed'], item['bars']
+        grade, seed, bars, style = item['grade'], item['seed'], item['bars'], item['style']
         part = dict(bars=bars, played=list(range(bars)), sections=list(range(0, bars, 4)),
-                    **item['demands'], pdf=None, seed=seed, skill=item['skill'],
+                    **item['demands'], pdf=None, seed=seed, style=style, skill=item['skill'],
                     focus=item['axis'], focusBars=item['focusBars'])
-        yield f'rock-9-{grade}-{seed}', dict(collection='Generator', grade=grade, active=True,
-                                            title=f'Rock · {seed}', path='', parts={item['role']: part})
+        title = f"{labels['style_'+style]} · {seed}"
+        yield item['id'], dict(collection='Generator', grade=grade, active=True,
+                               title=title, path='', parts={item['role']: part})

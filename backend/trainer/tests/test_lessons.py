@@ -150,6 +150,26 @@ class Lessons(TestCase):
         self.assertEqual(self.state()['goal'], 30)
         self.assertEqual(Attempt.objects.count(), 3)
 
+    def test_transfer_keeps_its_piece_then_rotates_styles(self):
+        for pk, fields in library.studies():
+            if fields['grade'] == 0 and 'keys' in fields['parts']:
+                Piece.objects.create(id=pk, **fields)
+        StudyPlan.objects.create(user=self.a, role='keys', priority=self.piece)
+
+        def transfer():
+            return next(t for t in self.state()['tasks'] if t['block'] == 'transfer')
+
+        first = transfer()
+        course.record(self.a, 'keys', first, dict(GOOD, seconds=30))
+        self.assertEqual(transfer()['piece'], first['piece'])
+        self.assertEqual(transfer()['speed'], 85)
+        Attempt.objects.update(created=F('created')-timedelta(days=1))
+        self.assertNotEqual(transfer()['style'], first['style'])
+        self.client.force_login(self.a)
+        task = transfer()
+        info = self.client.get(f"/training/keys/{task['piece']}/music/").json()
+        self.assertEqual(info['style'], task['style'])
+
     def test_generated_progress_and_takes_survive_reload(self):
         pk, fields = next(library.studies())
         piece = Piece.objects.create(id=pk, **fields)
