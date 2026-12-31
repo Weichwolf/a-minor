@@ -270,20 +270,33 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       `1,A2,A2,${startMs},${endMs},100,Gespielt,100`
     ]);
     assert.match(await page.innerText('#report'),/^100 %/);
+    const retry=page.waitForRequest(r=>r.url().endsWith('/keys/attempt/'));
+    await page.click('#retry');
+    await page.waitForSelector('#next');
+    assert.equal((await retry).postDataJSON().retry,true);
+    assert.match(await page.innerText('#tempo'),/70 %/);
+    assert.match(await page.innerText('#report'),/^100 %/);
+    await page.click('#analysis .copy-csv');
+    await page.waitForFunction(()=>document.querySelector('.copy-csv').textContent.includes('✓'));
+    const retryCsv=await page.evaluate(()=>navigator.clipboard.readText());
     await page.reload();await page.waitForSelector('#play:enabled');
-    assert.match(await page.innerText('#stats'),/0:0[1-9] Spielzeit/);
+    assert.match(await page.innerText('#stats'),/2 Versuche · 0:[0-9]{2} Spielzeit/);
     await page.click('[data-view=course]');
     assert.equal(await page.locator('#path .entry').count(),7);
     await page.click('[data-view=profile]');
     assert.match(await page.innerText('#profile'),/100 %/);
     await page.click('[data-view=today]');
+    // The successful retry confirmed the passage, so transfer now comes first.
+    assert.equal(await page.innerText('#goal'),'1 / 2');
+    assert.match(await page.innerText('#kind'),/Transfer/i);
+    await page.click('[data-queue="1"]');await page.waitForSelector('#play:enabled');
     assert.match(await page.innerText('#tempo'),/85 %/);
     await page.click('#analysis-view');
     assert.match(await page.innerText('#analysis .analysis-run'),/Bestwert .*100 % .*70 %/);
     await page.click('#analysis .copy-csv');
     await page.waitForFunction(()=>document.querySelector('.copy-csv').textContent.includes('✓'));
-    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),csv);
-    await page.click('[data-queue="1"]');await page.waitForSelector('#play:enabled');
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),retryCsv);
+    await page.click('[data-queue="0"]');await page.waitForSelector('#play:enabled');
     assert.match(await page.innerText('#kind'),/Transfer/i);
     assert.match(await page.innerText('#title'),/Rock|Doom/);
     assert.match(await page.innerText('#position'),/Takt 1–4/);
@@ -303,7 +316,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     // A completed session is reconstructed from saved runs on reload.
     execFileSync(python,['backend/manage.py','shell','-c',`
 from trainer.models import Attempt
-a = Attempt.objects.get(role='keys')
+a = Attempt.objects.filter(role='keys').first()
 for start in (0, 4):
     for _ in range(2):
         Attempt.objects.create(user=a.user, role=a.role, piece=a.piece, score=95,

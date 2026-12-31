@@ -260,6 +260,33 @@ class Lessons(TestCase):
         self.assertEqual(self.client.get('/training/keys/plan/').json()['history'],[])
         self.assertEqual(self.client.get('/training/keys/one/pdf/').status_code,404)
 
+    def test_retry_uses_last_assignment_without_advancing_the_next_one(self):
+        self.client.force_login(self.a)
+        self.add_transfer()
+
+        def submit(retry=False, piece='one', worst=0):
+            plan = self.state()
+            data = dict(GOOD, piece=piece, day=plan['day'], version=plan['version'],
+                        retry=retry, worst=worst)
+            return self.client.post('/training/keys/attempt/', data, content_type='application/json')
+
+        self.assertEqual(submit(True).status_code, 400)
+        self.assertEqual(submit().status_code, 200)
+        self.assertEqual(submit(True, 'two').status_code, 400)
+        self.assertEqual(submit(True).status_code, 200)
+        self.assertEqual(self.state()['goal']['confirmed'], 1)
+        self.assertEqual(Progress.objects.get().tempo, 85)
+        self.assertEqual(Attempt.objects.first().task['speed'], 70)
+        self.assertEqual(submit().status_code, 200)
+        self.assertEqual(Progress.objects.get().section, 1)
+        self.assertEqual(submit(True, worst=4).status_code, 400)
+        self.assertEqual(submit(True).status_code, 200)
+        self.assertEqual(Attempt.objects.first().task['start'], 0)
+        self.assertEqual(submit(worst=4).status_code, 200)
+        self.assertTrue(submit(True, worst=4).json()['plan']['goal']['complete'])
+        self.assertTrue(submit(True, worst=4).json()['plan']['goal']['complete'])
+        self.assertEqual(Progress.objects.get().section, 1)
+
     def test_saved_analysis_is_private_and_retains_latest_best_per_passage(self):
         self.client.force_login(self.a)
         url = '/training/keys/attempt/'

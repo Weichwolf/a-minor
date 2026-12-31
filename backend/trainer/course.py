@@ -148,10 +148,13 @@ def plan(user, role, config=None):
                               date=timezone.localtime(a.created).strftime('%d.%m. %H:%M')) for a in recent])
 
 
-def record(user, role, task, result):
+def record(user, role, task, result, *, advance=True):
     score = result.get('grade', round((result['pitch'] + result['timing']) / 2))
     attempt = Attempt.objects.create(user=user, role=role, piece_id=task['piece'],
                                      task=task, result=result, score=score)
+    # A retry of an earlier assignment counts toward daily goals, not the next lesson.
+    if not advance:
+        return attempt
     state, _ = Progress.objects.get_or_create(user=user, piece_id=task['piece'], role=role)
     day = Attempt.objects.filter(user=user, role=role).dates('created', 'day').count()
     original = task['whole'] and task['speed'] == 100

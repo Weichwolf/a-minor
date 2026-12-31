@@ -27,7 +27,7 @@ p,small,.caption,.numbers,.volume{color:var(--muted)}small,.hint,.caption{font-s
 
 .controls{flex-wrap:wrap;gap:9px;margin-top:18px}.volume{margin-left:auto;font-size:13px;gap:7px}.volume input{padding:0;width:105px}
 #stop{background:#653b34;border-color:#b36a57}#feedback:not(:empty),#result,#notice{padding:14px;border-radius:9px;background:#151819;margin-top:14px}
-#notice,.errorlist{color:#ffad9f}#next{margin-top:12px}
+#notice,.errorlist{color:#ffad9f}#result .controls{margin-top:12px}
 details{border-top:1px solid var(--edge);padding-top:16px;margin-top:18px;font-size:14px}summary{font-weight:580}details p,details small{display:block;margin-top:10px}
 #latency{width:82px}.lower{margin:18px 0 60px}.entry{display:grid;grid-template-columns:2fr 1fr 1fr auto;align-items:center;gap:12px;padding:13px 4px;border-top:1px solid var(--edge);font-size:14px}#rows{margin-top:16px}
 .welcome{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:9%;max-width:970px;margin:12vh auto}.welcome h1{font-size:clamp(40px,5vw,66px);margin:10px 0 16px}.welcome p{font-size:18px}.art{margin-top:34px}.login{padding:32px;display:grid;gap:19px}.login input{display:block;width:100%;margin-top:6px}.login label{font-size:14px;color:var(--muted)}.login button{padding:13px}
