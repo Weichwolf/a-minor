@@ -31,7 +31,7 @@ function barTimeline(sections,sequence,from,to,rate){
 function generated(piece,instrument,score,bytes,options) {
   const token=++mount;current=null;
   setTimeout(()=>load(piece,instrument,token,{score,bytes,...options}),0);
-  return `<div id="practice-piece" class="practice-piece"><h1>${esc(piece.title)}</h1><p role="status">${t('loadingPiece')}</p></div>`;
+  return `<div id="practice-piece" class="practice-piece"><h1>${esc(options.formText)}</h1><p role="status">${t('loadingPiece')}</p></div>`;
 }
 function load(piece,instrument,token,source) {
   if(token!==mount)return;
@@ -56,11 +56,11 @@ function load(piece,instrument,token,source) {
     current.downloadURL=midiHref;
     const meter=Music.meter(piece.time);
     const heading=`
-      <h1><span>${instrumentTitle(instrument)} · ${t('style_'+piece.style)} · ${t('difficulty')} ${piece.grade}</span>
+      <h1><span class="practice-form">${esc(source.formText)}</span>
         <code>${identifier(piece.seed)}</code></h1>
-      <p class="lead">${esc(piece.key)} · ${piece.time} · ${writtenBars} ${t('bars')} · ${meter.symbol} = <span id="rep-current-tempo">${piece.tempo}</span> · <span id="rep-duration"></span></p>
+      <p class="lead">${esc(piece.key)} · ${piece.time} · ${meter.symbol} = <span id="rep-current-tempo">${piece.tempo}</span> · <span id="rep-duration"></span></p>
       <details><summary>${t('pieceDetails')}</summary>
-        <p class="practice-form small">${esc(source.formText)}</p>${source.infoHTML}
+        ${source.infoHTML}
       </details>`;
     const inputRole=['keys','drums'].includes(instrument)?'keys':'guitar';
     target.innerHTML=`

@@ -11,7 +11,7 @@
   .sheet{background:white;color:black;--mute:#43484a;--acc:black;color-scheme:light;border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
   .sheet header{padding:18px 3%;border-bottom:1px solid #dedede;max-height:38%;overflow:auto;flex-shrink:0}
   .sheet h1{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:clamp(17px,1.55vw,24px);letter-spacing:-.035em;margin:0}
-  .sheet .lead,.sheet .practice-form{font-size:14px;margin:3px 0 0}
+  .sheet .lead{font-size:14px;margin:3px 0 0}
   .sheet code{background:#eee;font:13px ui-monospace,monospace;color:#555;letter-spacing:.03em}
   .sheet details{font-size:13px;margin-top:4px}
   .sheet summary{cursor:pointer;font-weight:600}
@@ -21,7 +21,7 @@
   .sheet svg.score{width:100%;min-width:630px;height:auto;filter:grayscale(1) contrast(5)}
   @media(max-width:800px){
     .sheet header{padding:8px 3%}
-    .sheet .lead,.sheet .practice-form{font-size:12px}
+    .sheet .lead{font-size:12px}
     .sheet svg.score{min-width:690px}
   }
 }
