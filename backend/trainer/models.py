@@ -58,7 +58,7 @@ class LoginCode(models.Model):
 class StudyPlan(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     role = models.CharField(max_length=8)
-    minutes = models.PositiveSmallIntegerField(default=30)
+    sections = models.PositiveSmallIntegerField(default=2)
     focus = models.CharField(max_length=32, default='auto')
     priority = models.ForeignKey(Piece, null=True, on_delete=models.SET_NULL)
     note = models.CharField(max_length=300, blank=True)

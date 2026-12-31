@@ -23,11 +23,12 @@
         <div id="result" hidden><div id="report"></div><button id="next" class="primary">Weiter →</button></div>
       </section>
       <section class="panel"><div class="between"><h2>Tagesziel</h2><strong id="goal"></strong></div>
-        <progress id="steps" aria-label="Spielzeit" max="1"></progress><div id="streak"></div><p class="hint" id="guidance"></p>
+        <progress id="steps" aria-label="Tagesziel" max="1"></progress><div id="streak"></div><p class="hint" id="guidance" role="status"></p>
         <p id="coach-note"></p>
-        <details><summary>Zeitaufteilung</summary><div id="budget"></div><small>Fehlende Blöcke kannst du zum Erarbeiten nutzen.</small></details>
+        <small id="stats"></small>
+        <details><summary>Was zählt?</summary><small>Spiele denselben Abschnitt zweimal direkt hintereinander mit mindestens 85 % und jeweils mindestens 80 % bei Treffern und Timing. Das Tempo darf wechseln. Jeder Abschnitt zählt einmal. Ein ganzes Stück zählt im Originaltempo ab 95 %, bei Grade 5 ab 98 %.</small></details>
       </section>
-      <section class="panel"><div class="between"><h2>Heute üben</h2><span class="dot"></span></div>
+      <section class="panel"><div class="between"><h2 id="queue-title">Heute üben</h2><span class="dot"></span></div>
         <div id="queue"></div>
       </section>
       <section class="panel">

@@ -5,7 +5,6 @@ from . import insights
 from .models import Attempt, Piece, Progress, StudyPlan
 
 INTERVALS = (1, 3, 7, 14, 30, 60, 90)
-BLOCKS = dict(warmup=3, review=5, study=12, transfer=5, full=5)
 
 
 def lesson(piece, role, state, day):
@@ -41,9 +40,8 @@ def lesson(piece, role, state, day):
 
 def schedule(library, states, config, recent, evidence, focus, returning):
     """Select blocks by readiness and learning goal, irrespective of origin."""
-    targets = {k: round(v*config.minutes*60/sum(BLOCKS.values())) for k, v in BLOCKS.items()}
     if not library:
-        return [], targets
+        return []
     active = [t for t in library if not t['secure']]
     grade = min((t['grade'] for t in active), default=max((t['grade'] for t in library), default=0))
     pool = [t for t in (active or library) if t['grade'] == grade]
@@ -77,7 +75,7 @@ def schedule(library, states, config, recent, evidence, focus, returning):
     used = evidence['blocks']
     tasks = {}
     familiar = [t for t in library if t['piece'] in states and t['due'] != 0 and t['grade'] <= grade]
-    if returning and familiar:
+    if returning and familiar and not evidence['done'] and not due:
         tasks['warmup'] = dict(max(familiar, key=lambda t: (t['secure'], t['peak'])), block='warmup')
     if due:
         tasks['review'] = dict(due[0], block='review')
@@ -87,17 +85,28 @@ def schedule(library, states, config, recent, evidence, focus, returning):
     whole = [t for t in library if t['whole'] and t['grade'] <= grade]
     if whole:
         tasks['full'] = dict(min(whole, key=lambda t: (-t['grade'], t['peak'])), block='full')
-    primary = next((k for k in tasks if used.get(k, 0) < targets[k]), 'study')
-    last = recent[0] if recent else None
-    if (primary == 'study' and 'transfer' in tasks and last and last.piece_id == base['piece'] and last.score < 70
-            and used.get('transfer', 0) < targets['transfer']):
+    goal = evidence['goal']
+    last = recent[0] if evidence['done'] else None
+    vary = goal['confirmed'] or evidence['failures'] >= 3 or (
+        last and last.piece_id == base['piece'] and (last.score < 70 or last.task.get('whole')))
+    if pin:
+        primary = 'study'
+    elif 'warmup' in tasks:
+        primary = 'warmup'
+    elif due and not used.get('review'):
+        primary = 'review'
+    elif vary and 'transfer' in tasks and not used.get('transfer'):
         primary = 'transfer'
+    elif whole and (base['whole'] or goal['complete']):
+        primary = 'full'
+    else:
+        primary = 'study'
     queue = []
-    for key in (primary, 'study', 'transfer', 'review', 'full'):
+    for key in (primary, 'review', 'study', 'transfer', 'full'):
         task = tasks.get(key)
         if task and all(t['piece'] != task['piece'] for t in queue):
             queue.append(task)
-    return queue, targets
+    return queue
 
 
 def plan(user, role, config=None):
@@ -107,7 +116,7 @@ def plan(user, role, config=None):
     recent = list(history.defer('take')[:12])
     start, dates, calendar = insights.calendar(user, today)
     day = len(dates[role] | {today})
-    evidence = insights.evidence(history, recent, today)
+    evidence = insights.evidence(history, recent, today, config.sections)
     averages = {k: evidence['trends'][k]['recent'] for k in ('pitch', 'timing')}
     focus = min(averages, key=averages.get) if recent else 'pitch'
     last = recent[0] if recent else None
@@ -127,12 +136,12 @@ def plan(user, role, config=None):
     pieces = [p for p in Piece.objects.filter(active=True) if role in p.parts]
     library = [lesson(p, role, states.get(p.pk) or Progress(), day) for p in sorted(pieces, key=difficulty)]
     version = last.pk if last else 0
-    queue, targets = schedule(library, states, config, recent, evidence, focus, day > 1)
+    queue = schedule(library, states, config, recent, evidence, focus, day > 1)
     if config.pk:
         version = f'{version}-{config.updated.isoformat()}'
-    return dict(role=role, day=today.isoformat(), goal=config.minutes, note=config.note,
+    return dict(role=role, day=today.isoformat(), note=config.note,
                 archive=history.filter(piece=None).exists(),
-                done=history.filter(created__date=today).count(), weak=focus, targets=targets,
+                weak=focus,
                 calendar=calendar, milestones=insights.milestones(start, library), **evidence,
                 version=version, averages=averages, tasks=queue, library=library,
                 history=[dict(task=a.task, result=a.result, score=a.score,
@@ -151,12 +160,13 @@ def record(user, role, task, result):
     if state.review_day and state.review_day > day:
         state.save(update_fields=['peak'])
         return attempt
-    passed = score >= 85 and min(result['pitch'], result['timing']) >= 80
+    passed = insights.passed(score, result)
     if original and passed and score >= task['threshold']:
         state.passes += 1
         state.review_day = day + INTERVALS[min(state.passes-1, len(INTERVALS)-1)]
     elif not passed:
-        if score < 70:
+        recent = Attempt.objects.filter(user=user, role=role, created__date=timezone.localdate())
+        if score < 70 or insights.failures(list(recent.defer('take')[:3])) >= 3:
             state.tempo = max(50, state.tempo-10)
             part = state.piece.parts[role]
             worst = result['worst']

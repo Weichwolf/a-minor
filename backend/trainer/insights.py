@@ -46,14 +46,54 @@ def metrics(values):
     return dict(count=len(values), recent=average(values[:5]), previous=average(values[5:10]))
 
 
-def evidence(history, recent, today):
-    totals = defaultdict(int)
-    transfer = None
-    today_runs = history.filter(created__date=today).values_list('task__block', 'result__seconds', 'piece_id')
-    for block, seconds, piece in today_runs:
-        if block == 'transfer' and transfer is None:
+def passed(score, result):
+    return score >= 85 and min(result['pitch'], result['timing']) >= 80
+
+
+def failures(recent):
+    count = 0
+    for attempt in recent:
+        if attempt.piece_id != recent[0].piece_id or passed(attempt.score, attempt.result):
+            break
+        count += 1
+    return count
+
+
+def daily_session(history, today, target):
+    runs = history.filter(created__date=today).order_by('id').values_list(
+        'piece_id', 'task', 'score', 'result')
+    blocks = Counter()
+    transfer = previous = None
+    confirmed = set()
+    full = False
+    seconds = 0
+    for piece, task, score, result in runs:
+        seconds += result.get('seconds', 0)
+        block = task.get('block', 'study')
+        blocks[block] += 1
+        if block == 'transfer':
             transfer = piece
-        totals[block or 'study'] += seconds or 0
+        # Ignore archived drills that have no stable piece identity.
+        if not piece:
+            previous = None
+            continue
+        good = passed(score, result)
+        if task.get('whole'):
+            if good and task['speed'] == 100 and score >= task['threshold']:
+                full = True
+            previous = None
+        else:
+            section = (piece, task['start'], task['end'])
+            if good and previous == section:
+                confirmed.add(section)
+            previous = section if good else None
+    goal = dict(target=target, confirmed=len(confirmed), full=full,
+                complete=full or len(confirmed) >= target)
+    return dict(goal=goal, seconds=seconds, done=sum(blocks.values()),
+                blocks=dict(blocks), transferPiece=transfer)
+
+
+def evidence(history, recent, today, target):
     skills = defaultdict(list)
     for grade, skill, score in history.filter(task__has_key='skill').values_list(
             'task__grade', 'task__skill', 'score'):
@@ -63,8 +103,8 @@ def evidence(history, recent, today):
     for name, filters in [('full', dict(task__whole=True, task__speed=100)),
                           ('review', dict(task__block='review')), ('transfer', dict(task__block='transfer'))]:
         trends[name] = metrics(list(history.filter(**filters).values_list('score', flat=True)[:10]))
-    return dict(seconds=sum(totals.values()), blocks=dict(totals), skills=profile, trends=trends,
-                transferPiece=transfer)
+    session = daily_session(history, today, target)
+    return dict(**session, failures=failures(recent[:session['done']]), skills=profile, trends=trends)
 
 
 def coaching_history(user, role):

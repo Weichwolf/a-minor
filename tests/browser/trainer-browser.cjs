@@ -231,7 +231,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.reload();await page.waitForSelector('.device');
     assert.equal(await audio.locator('select').inputValue(),'line');
     await page.goto(base+'/training/');await page.waitForSelector('#play:enabled');
-    assert.equal(await page.innerText('#goal'),'0:00 / 30 min');
+    assert.equal(await page.innerText('#goal'),'0 / 2');
     const attempt=page.waitForRequest(r=>r.url().endsWith('/keys/attempt/'));
     await page.evaluate(()=>{
       const play=AM.soundfont.play;
@@ -271,7 +271,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     ]);
     assert.match(await page.innerText('#report'),/^100 %/);
     await page.reload();await page.waitForSelector('#play:enabled');
-    assert.match(await page.innerText('#goal'),/^0:0[1-9] \/ 30 min$/);
+    assert.match(await page.innerText('#stats'),/0:0[1-9] Spielzeit/);
     await page.click('[data-view=course]');
     assert.equal(await page.locator('#path .entry').count(),7);
     await page.click('[data-view=profile]');
@@ -300,8 +300,21 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       assert.match(await page.getAttribute('#sheet','href'),new RegExp('/keys/5/'+style+'/'));
       assert.equal(await page.innerText('#position'),'Takt 1–4');
     }
+    // A completed session is reconstructed from saved runs on reload.
+    execFileSync(python,['backend/manage.py','shell','-c',`
+from trainer.models import Attempt
+a = Attempt.objects.get(role='keys')
+for start in (0, 4):
+    for _ in range(2):
+        Attempt.objects.create(user=a.user, role=a.role, piece=a.piece, score=95,
+            task=dict(a.task, start=start, end=start+4, whole=False), result=a.result)
+`],{env});
+    await page.reload();await page.waitForSelector('#play:enabled');
+    assert.equal(await page.innerText('#goal'),'Erreicht ✓');
+    assert.match(await page.innerText('#guidance'),/Einheit abgeschlossen/);
+    assert.equal(await page.innerText('#queue-title'),'Freiwillig weiterspielen');
     await page.click('[data-role=guitar]');await page.waitForSelector('#play:enabled');
-    assert.equal(await page.innerText('#goal'),'0:00 / 30 min');
+    assert.equal(await page.innerText('#goal'),'0 / 2');
     await page.waitForSelector('#rep-scores .score .head');
     assert.equal(await page.locator('#rep-scores .score .staff').count(),5);
     const mockAudio=()=>{
