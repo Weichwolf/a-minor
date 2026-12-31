@@ -20,7 +20,13 @@
         </div>
         <details><summary>Mixer</summary><div class="rep-mixer"></div></details>
         <p id="feedback" role="status"></p>
-        <div id="result" hidden><div id="report"></div><button id="next" class="primary">Weiter →</button></div>
+        <div id="result" hidden>
+          <div id="report"></div>
+          <div class="controls">
+            <button id="retry">Wiederholen</button>
+            <button id="next" class="primary">Weiter →</button>
+          </div>
+        </div>
       </section>
       <section class="panel"><div class="between"><h2>Tagesziel</h2><strong id="goal"></strong></div>
         <progress id="steps" aria-label="Tagesziel" max="1"></progress><div id="streak"></div><p class="hint" id="guidance" role="status"></p>

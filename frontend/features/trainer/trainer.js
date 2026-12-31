@@ -15,7 +15,7 @@ import MidiScore from '../../core/notation/midi-score.js';
   Devices.migrate($('board').dataset.user);
   let role=store.getItem('trainer-role')==='guitar'?'guitar':'keys';
   let plan,task,music,segment,mixer,selection=0;
-  let pending=false,showPast=false,selected=null;
+  let pending=false,retry=false,showPast=false,selected=null;
   const url=path=>'/training/'+role+'/'+path+'/';
   const text=(id,value)=>$(id).textContent=value;
   const label=t=>t.whole?'Ganzes Stück':'Takt '+(t.start+1)+(t.end>t.start+1?'–'+t.end:'');
@@ -95,6 +95,7 @@ import MidiScore from '../../core/notation/midi-score.js';
   async function choose(t){
     if(player.busy||pending)return;
     const ticket=++selection;
+    retry=false;
     selected=task=t;music=segment=null;
     notice();text('feedback','');$('result').hidden=true;$('sheet').hidden=true;
     text('kind',kind(t)+' · '+level(t.grade));
@@ -188,13 +189,14 @@ import MidiScore from '../../core/notation/midi-score.js';
     }
     if(sample)values.jitter=sample.jitter;
     try{
-      const response=await api('attempt',{...values,version:plan.version,day:plan.day,piece:task.piece,seconds:Math.max(1,Math.round(segment.length))});
+      const response=await api('attempt',{...values,retry,version:plan.version,day:plan.day,piece:task.piece,seconds:Math.max(1,Math.round(segment.length))});
       plan=response.plan;
       const timing=result.offset>0?'spät':result.offset<0?'früh':'Abweichung';
       text('report',response.score+' % · '+result.pitch+' % Treffer · '+result.timing+' % Timing');
       text('feedback',result.missed+' verpasst · '+result.extra+' zusätzlich · '+Math.abs(result.offset)+' ms '+timing+(sample?' · Jitter '+sample.jitter+' ms':'')+
         (response.score<100?' · Fokus: Takt '+(result.worst+1):''));
       const best=plan.library.find(t=>t.piece===task.piece);
+      task.best=best?.best;
       if(best?.best!=null)$('report').insertAdjacentHTML('beforeend','<br>'+download(best));
       if(response.exportError)notice('Der Versuch wurde gewertet, die Gigajam-Datei konnte nicht gespeichert werden.');
       const next=plan.tasks[0];
@@ -235,6 +237,11 @@ import MidiScore from '../../core/notation/midi-score.js';
       $('analysis-view').click();
       $('analysis').scrollIntoView({block:'center'});
     }catch{notice('Gespeicherte Auswertung nicht verfügbar.');}
+  };
+  $('retry').onclick=()=>{
+    retry=true;
+    $('result').hidden=true;
+    start(false);
   };
   $('next').onclick=()=>choose(plan.tasks[0]);
   $('listen').onclick=()=>start(true);

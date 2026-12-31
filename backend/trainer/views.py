@@ -87,6 +87,13 @@ def submit(request, role):
         task = next(t for t in state['tasks']+state['library'] if t['piece']==data['piece'])
         if 'block' not in task:
             task = dict(task, block='full' if task['whole'] else 'study')
+        advance = True
+        if data.get('retry'):
+            if not state['done'] or state['history'][0]['task']['piece'] != task['piece']:
+                raise ValueError
+            previous = state['history'][0]['task']
+            advance = all(previous[k] == task[k] for k in ('stage', 'start', 'end', 'speed'))
+            task = dict(previous, best=task['best'])
         result = {k:data[k] for k in ('pitch','timing','worst','missed','extra','offset')}
         for field, low, high in [('pitch',0,100),('timing',0,100),('worst',task['start'],task['end']-1),
                                  ('missed',0,100000),('extra',0,100000),('offset',-1000,1000)]:
@@ -108,7 +115,7 @@ def submit(request, role):
             performance.validate(notes)
     except (StopIteration, KeyError, TypeError, ValueError):
         return JsonResponse({'error':'Ungültiges Ergebnis.'},status=400)
-    attempt = course.record(request.user, role, task, result)
+    attempt = course.record(request.user, role, task, result, advance=advance)
     if take is not None:
         performance.keep_best(attempt, take)
     saved = False
