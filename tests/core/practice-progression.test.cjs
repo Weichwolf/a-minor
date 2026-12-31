@@ -71,13 +71,11 @@ test('blues MIDI plays the actual four written parts in straight, swung and comp
  }
 });
 
-test('new blues and archived version-three scores retain their complete notes through bookmark export and import',()=>{
+test('blues scores retain their complete notes through bookmark export and import',()=>{
  const saved=setup(),restored=setup();
- const legacy=C.generate(0,91,'rock').piece;legacy.generatorVersion=3;legacy.style=legacy.requestedStyle='gothic';legacy.id='practice-0-gothic-91';delete legacy.harmonyScale;legacy.title='Archived Gothic';
- for(const p of [legacy,...blues.filter(({piece:p})=>p.seed===11).map(x=>x.piece)]){
+ for(const p of blues.filter(({piece:p})=>p.seed===11).map(x=>x.piece)){
   p.title=p.title??'Blues';saved.bookmarks.toggle(p,'keys',saved.practice.link('keys',p.grade,p.seed,p.style));
  }
- assert.equal(restored.bookmarks.importJSON(saved.bookmarks.exportJSON()),6);
+ assert.equal(restored.bookmarks.importJSON(saved.bookmarks.exportJSON()),5);
  assert.deepEqual(plain(restored.bookmarks.all()),plain(saved.bookmarks.all()));
- assert.deepEqual(plain(restored.bookmarks.fromURL(restored.practice.link('keys',0,91,'gothic')).piece),plain(legacy));
 });

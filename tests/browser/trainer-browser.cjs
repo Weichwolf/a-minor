@@ -285,12 +285,21 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),csv);
     await page.click('[data-queue="1"]');await page.waitForSelector('#play:enabled');
     assert.match(await page.innerText('#kind'),/Transfer/i);
-    assert.match(await page.innerText('#title'),/Rock/);
+    assert.match(await page.innerText('#title'),/Rock|Doom/);
     assert.match(await page.innerText('#position'),/Takt 1–4/);
     await page.waitForSelector('#rep-scores .score .chord');
     await page.setViewportSize({width:390,height:844});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.setViewportSize({width:1280,height:800});
+    for(const [name,style] of Object.entries({Rock:'rock',Doom:'doom',Blues:'blues',Gothic:'gothic',Barock:'baroque',Lounge:'lounge',Progressive:'progressive'})){
+      await page.click('[data-view=course]');
+      await page.selectOption('#grade','5');
+      await page.locator('#rows .entry').filter({hasText:new RegExp('^'+name+' ·')}).first().locator('button').click();
+      await page.waitForSelector('#play:enabled');
+      await page.waitForSelector('#rep-scores .score .head');
+      assert.match(await page.getAttribute('#sheet','href'),new RegExp('/keys/5/'+style+'/'));
+      assert.equal(await page.innerText('#position'),'Takt 1–4');
+    }
     await page.click('[data-role=guitar]');await page.waitForSelector('#play:enabled');
     assert.equal(await page.innerText('#goal'),'0:00 / 30 min');
     await page.waitForSelector('#rep-scores .score .head');

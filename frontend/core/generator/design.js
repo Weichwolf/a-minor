@@ -5,12 +5,12 @@ import PracticeCurriculum from './curriculum.js';
 const M=Music;
 const tempos={
   rock:[[78,96],[80,104],[80,108],[90,118],[108,138],[104,142]],
-  doom:[[50,66],[52,70],[54,74],[54,78],[54,82],[52,86]],
-  blues:[null,[72,96],[64,104],[72,112],[68,120],[66,126]],
-  gothic:[null,null,[68,96],[70,104],[68,112],[66,120]],
-  baroque:[null,null,[76,104],[76,112],[72,120],[72,128]],
-  lounge:[null,null,null,[66,94],[64,102],[62,110]],
-  progressive:[null,null,null,null,[74,116],[72,126]]
+  doom:[[50,66],[52,70],[54,74],[60,80],[66,90],[70,96]],
+  blues:[null,[72,96],[76,108],[82,116],[92,126],[96,132]],
+  gothic:[null,null,[72,98],[76,108],[82,116],[88,124]],
+  baroque:[null,null,[72,100],[74,106],[80,116],[84,122]],
+  lounge:[null,null,null,[72,100],[84,108],[90,118]],
+  progressive:[null,null,null,null,[92,124],[98,132]]
 };
 // Straight / swung / compound probabilities; all retain the Grade 5 gates.
 const grooves={rock:[.67,.18],doom:[.55,.10],blues:[.25,.60],gothic:[.60,.10],baroque:[.70,.10],lounge:[.40,.45],progressive:[.55,.10]};

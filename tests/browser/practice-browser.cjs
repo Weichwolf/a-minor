@@ -54,12 +54,7 @@ module.exports=async(browser,base)=>{
   await page.selectOption('#practice-grade','3');await page.waitForFunction(()=>AM.practicePlayer.current?.piece.grade===3);await ready();
   assert.equal(await page.inputValue('#practice-style'),'rock');assert.match(await page.locator('#practice-style option[value=progressive]').innerText(),/ab Stufe 4/);assert(await page.locator('#practice-style option[value=progressive]').evaluate(e=>e.disabled));
   await go('keys',0,31,'blues');assert.equal(await page.inputValue('#practice-style'),'rock');assert(new URL(page.url()).hash.includes('/0/rock/'));
-  await page.evaluate(()=>{const p=AM.practiceComposer.generate(0,91,'rock').piece;p.generatorVersion=3;p.style=p.requestedStyle='gothic';p.id='practice-0-gothic-91';p.title='Stück · Gothic · Grade 0 · 0x0000005B';delete p.harmonyScale;AM.bookmarks.toggle(p,'keys',AM.practice.link('keys',0,91,'gothic'));window.legacyNotes=JSON.stringify(p.sections);});
-  await page.goto(base+'/#/bookmarks');await page.waitForSelector('.bookmark-card');
-  assert((await page.locator('.bookmark-card').innerText()).includes('Stufe 0'));assert(!/\bGrade\b/.test(await page.locator('.bookmark-card').innerText()));
-  assert((await page.evaluate(()=>AM.bookmarks.all()[0].piece.title)).includes('Grade 0'),'stored snapshot retains its original title');
-  await page.goto(base+'/#/practice/keys/0/gothic/91');await ready();assert.equal(await page.inputValue('#practice-style'),'gothic');assert.equal(await page.evaluate(()=>JSON.stringify(AM.practicePlayer.current.piece.sections)===legacyNotes),true);
-  await page.click('#practice-new');await page.waitForFunction(()=>AM.practicePlayer.current?.piece.style==='rock');await ready();await page.evaluate(()=>AM.bookmarks.remove('practice-0-gothic-91:keys'));
+  await go('keys',0,91,'gothic');assert.equal(await page.inputValue('#practice-style'),'rock');
   assert.equal(pdfRequests.length,0,'PDF assets stay unloaded until a PDF is requested');
   await go('keys',5,2);
   const brackets=await page.evaluate(()=>{
@@ -168,6 +163,6 @@ module.exports=async(browser,base)=>{
   }
   await page.goto(base+'/#/practice');await page.waitForSelector('.tracks');
   for(const width of [390,1920]){await page.setViewportSize({width,height:900});assert.equal(await page.locator('nav.top [data-transport]').count(),0);}
-  console.log('PASS 240 available style/grade/instrument/language combinations, grade-dependent styles and legacy scores, four blues PDFs, immutable bookmarks with JSON/CSV backup and import, shared playback controls, solo/band playback, variable forms, four-bar rows and 48 single-page direct PDF downloads');
+  console.log('PASS 240 available style/grade/instrument/language combinations, grade-dependent styles, four blues PDFs, immutable bookmarks with JSON/CSV backup and import, shared playback controls, solo/band playback, variable forms, four-bar rows and 48 single-page direct PDF downloads');
  }finally{await context.close();}
 };

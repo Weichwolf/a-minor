@@ -31,7 +31,7 @@ def lesson(piece, role, state, day):
         tags['skill'] = part['skill']
     focus = part.get('focus') or ('timing' if part.get('attacks', 0) >= 1.5 else 'pitch')
     return dict(**tags, focus=focus, piece=piece.pk, title=piece.title, grade=piece.grade,
-                source=piece.collection,
+                source=piece.collection, style=part.get('style'),
                 start=start, end=end, stage=stage, best=state.best_score, whole=whole,
                 speed=state.tempo, pdf=bool(part['pdf']), peak=state.peak,
                 passes=state.passes, secure=state.passes >= 3 and state.peak >= 98,
@@ -58,8 +58,21 @@ def schedule(library, states, config, recent, evidence, focus, returning):
               and t['due'] is None]
     stats = {s['skill']: s['recent'] for s in evidence['skills'] if s['grade'] == grade}
 
+    # Keep one transfer piece throughout the session. Next time, favour
+    # a different style, then the least recently practised suitable style.
+    played = {}
+    for task in library:
+        state = states.get(task['piece'])
+        if state:
+            key = task['style'] or task['piece']
+            played[key] = max(played.get(key, 0), state.updated.timestamp())
+
     def priority(t):
-        return (t['focus'] != focus, t['piece'] not in states, stats.get(t.get('skill'), 0))
+        same_style = bool(t['style'] and t['style'] == base['style'])
+        return (t['piece'] != evidence['transferPiece'],
+                config.focus != 'auto' and t['focus'] != focus, same_style,
+                played.get(t['style'] or t['piece'], 0), t['focus'] != focus,
+                t['piece'] not in states, stats.get(t.get('skill'), 0))
 
     used = evidence['blocks']
     tasks = {}

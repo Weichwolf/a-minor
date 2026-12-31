@@ -67,7 +67,28 @@ const turns={
 
 // Duration symbols describe both attacks and the spaces around them. The
 // first cell of each pair also works with quarter-note-only pitched parts.
+// The accompaniment develops across grades while the featured technique
+// keeps its own rhythm. Eighth-note metres use the actual beat groups below.
+const development={
+  doom:['march','weight','march','weight'],
+  blues:['drive','answer','shuffle','answer'],
+  gothic:['march','thread','flow','thread'],
+  baroque:['walk','flow','flow','flow'],
+  lounge:['offbeat','comp','answer','comp'],
+  progressive:['cells','drive','flow','cross']
+};
+function develop(style,grade,role,bar,meter,profile){
+  const level=Number(grade>=4)+2*Number(role==='guitar');
+  return rhythm(development[style][level],bar,meter,profile);
+}
+
 const cells={
+  weight:['q e e q e e','e e e e q -e e'],
+  answer:['e e q e e q','-e e e e q e e'],
+  shuffle:['e e e e q e e','q e e e e e e'],
+  thread:['e e q q e e','e e e e e e q'],
+  comp:['-e e q e e q','e e -e e q e e'],
+  cross:['e e e q e e e','e q e e e e e'],
   held:['w','h h'],space:['h -q q','q -q h'],pulse:['q q q q','h q q'],
   sing:['q q h','h q q'],arch:['q h q','h q -q'],drive:['q q q q','e e q e e q'],
   punch:['q -q q -q','q -e e q -q'],stops:['q -q -q q','q -q q -q'],
@@ -82,9 +103,10 @@ function rhythm(name,bar,meter,profile){
   if(meter.d===4)return R.supports(detailed,profile,meter.len)?detailed:decode(family[0]);
   return meter.groups.flatMap((group,i)=>{
     const long=group===3?'q.':'q';
+    if(name==='comp')return [{d:'e',r:1},{d:group===3?'q':'e'}];
     if(name==='offbeat'||name==='reply'&&i%2===0)return [{d:'e',r:1},{d:group===3?'q':'e'}];
     if(sparse.has(name)||name==='call'&&i>=meter.groups.length/2)return [{d:long,...(i%2===1&&name!=='held'?{r:1}:{})}];
-    if(['drive','flow','cells','walk'].includes(name)&&((bar+i)%2||name==='flow'))return Array.from({length:group},()=>({d:'e'}));
+    if(['drive','flow','cells','walk','shuffle','answer','thread','weight','cross'].includes(name)&&((bar+i)%2||name==='flow'||name==='cross'))return Array.from({length:group},()=>({d:'e'}));
     return [{d:long}];
   });
 }
@@ -159,4 +181,4 @@ function select(style,seed){
   hash=Math.imul(hash^(hash>>>16),0x7feb352d);
   return variants[(hash^(hash>>>15))>>>31];
 }
-export default {recipes,select,rhythm,drums,turns};
+export default {recipes,select,rhythm,develop,drums,turns};

@@ -11,6 +11,7 @@ import PracticeRhythm from './rhythm.js';
 
 const M=Music,N=Notation,R=PracticeRhythm,T=PracticeMotifs,D=PracticeDesign,P=PracticeRecipes,clone=x=>JSON.parse(JSON.stringify(x));
 const Studies=PracticePatterns;
+const version=10;
 const profiles=PracticeCurriculum,styles=[...profiles[5].styles],instruments=['guitar','keys','bass','drums'];
 const availableStyles=grade=>profiles[grade]?.styles??[];
 const styleForGrade=(grade,style)=>availableStyles(grade).includes(style)?style:'rock';
@@ -42,11 +43,11 @@ function settings(grade,seed,style='rock'){
   const time=groove==='compound'?'12/8':!study&&groove!=='swing'&&style==='progressive'&&grade>=4&&rng()<.3?pick(['5/8','7/8']):'4/4',meter=M.meter(time),swing=groove==='swing'&&time==='4/4';
   return{rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe,study};
 }
-function generate(grade,seed,style='rock',version=9){
+function generate(grade,seed,style='rock',edition=version){
   const {rng,pick,profile,scale,harmonyScale,major,key,root,iv,groove,melodicSkills,roleFocus,time,meter,swing,rhythmicFigure,recipe,study}=settings(grade,seed,style);
   const studyBar=(role,name,bar)=>Studies.matches(study,role,name,bar);
   const blues=style==='blues',melodyIv=M.SCALES[scale].iv,motifPlan=T.plan(grade,seed>>>0,style),accent=motifPlan.accent;
-  const tempoRange=D.tempoRange(grade,style,time,swing,version),quarterTempo=tempoRange[0]+Math.floor(rng()*(tempoRange[1]-tempoRange[0]+1)),tempo=Math.round(quarterTempo/meter.q*100)/100;
+  const tempoRange=D.tempoRange(grade,style,time,swing,edition),quarterTempo=tempoRange[0]+Math.floor(rng()*(tempoRange[1]-tempoRange[0]+1)),tempo=Math.round(quarterTempo/meter.q*100)/100;
   const length=pick(profile.sectionLengths);
   const navigation=grade===5&&Object.values(roleFocus).includes('navigation')?(blues?'DC':pick(['DC','DS','Fine'])):null;
   const solo=grade===5&&Object.values(roleFocus).includes('soloReturn'),featured=pick(solo?instruments.filter(role=>roleFocus[role]==='soloReturn'):instruments);
@@ -103,17 +104,20 @@ function generate(grade,seed,style='rock',version=9){
     if(plan.guitar==='chords')plan.guitar='power';
     plan.lead=name==='S'?featured:arrangement(name).lead;
   }
-  const rock=version>=9&&style==='rock'&&!study;
-  if(rock){
-    // Put chord changes opposite the featured line. Preserve the focus phrase
-    // and use the same texture on its varied return.
+  const rock=edition>=9&&style==='rock'&&!study;
+  const develop=!study&&style!=='rock';
+  if(rock||develop&&grade>=3){
+    // Leave Baroque lines in counterpoint. In other styles, support a
+    // featured line with chord changes in its answering section.
+    const slot=focusSections.guitar,opposite=slot==='A'?'B':'A';
+    const chordFocus=sectionPlans[slot].guitar==='power';
     for(const [name,plan] of Object.entries(sectionPlans)){
       const source=sourceName(name);
       if(name==='S')continue;
-      const opposite=focusSections.guitar==='A'?'B':'A';
-      const contrast=source===opposite&&sectionPlans[focusSections.guitar].guitar==='power';
-      if(source!==focusSections.guitar&&!contrast)plan.guitar='power';
-      if(grade>=4&&source!==focusSections.keys&&plan.keys==='chords')plan.keys='melody';
+      const chords=rock?source!==slot&&!(source===opposite&&chordFocus):
+        style!=='baroque'&&!chordFocus&&source===(slot==='B'?'A':'B');
+      if(chords)plan.guitar='power';
+      if(rock&&grade>=4&&source!==focusSections.keys&&plan.keys==='chords')plan.keys='melody';
     }
     for(const role of ['keys','guitar']){
       if(sectionPlans.A[role]!==sectionPlans.B[role])continue;
@@ -302,6 +306,16 @@ function generate(grade,seed,style='rock',version=9){
     if(role==='guitar'&&/Arpeggio/.test(roleFocus.guitar)&&sourceName(name)===focusSections.guitar&&bar%4===0&&pattern.filter(n=>!n.r).length<4){
       pattern=[...Array.from({length:4},()=>({d:'e'})),...R.generate({...profile.rhythms.guitar,triplets:false},{rng,length:meter.len-2,restChance:.05})];
     }
+    if(develop&&name!=='S'&&!focused&&!pattern.some(n=>n.tuplet)){
+      const guitar=role==='guitar';
+      if(grade===0&&bar%2===0)pattern=pulsePattern('q');
+      if(grade===1&&guitar&&bar%2===0)pattern=P.rhythm('drive',1,meter,profile.rhythms[role]);
+      const counterpoint=style==='gothic'||style==='baroque';
+      if(grade>=2&&(guitar||grade>=4&&(!counterpoint||bar%2===0))){
+        const next=P.develop(style,grade,role,bar,meter,profile.rhythms[role]);
+        if(next.filter(n=>!n.r).length>pattern.filter(n=>!n.r).length)pattern=next;
+      }
+    }
     if(rock&&grade===1&&role==='guitar'&&pattern.length>4&&(!focused||bar%2===1))
       pattern=pulsePattern('q');
     if(rock&&role==='keys'&&!focused){
@@ -423,7 +437,7 @@ function generate(grade,seed,style='rock',version=9){
       const notes=figure(h,name,bar,'guitar',register,texture,fallback&&!studyBar('guitar',name,bar)?pulsePattern(grade===0?'q':'e'):partPattern('guitar',name,bar));
       return{texture,notes:notes.map(n=>{if(n.r)return n;const pos=M.position(M.midi(n.p),{maxFret:profile.maxFret});if(!pos)throw Error('Unplayable guitar melody');return{...n,s:pos.s};}),bass:R.held('E2',time,true)};
     }
-    const grip=current=>rock&&grade>=3&&(!/Power|powerChanges/.test(focus)||sourceName(name)!==focusSections.guitar)
+    const grip=current=>(rock||develop&&style!=='baroque')&&grade>=3&&(!/Power|powerChanges/.test(focus)||sourceName(name)!==focusSections.guitar)
       ?strum(current)??guitarPower(current):guitarPower(current);
     const voicing=grip(h),notes=voiced(partPattern('guitar',name,bar),h,(current,i,n)=>{
       let v=current===h?voicing:grip(current);
@@ -455,7 +469,7 @@ function generate(grade,seed,style='rock',version=9){
       const bm=lowest(h.rootPc,36),pattern=grade===1?(h.changes?R.pulse('h',2,spell(bm)):R.held(spell(bm),time)):partPattern('keys',name,bar);
       bass=voiced(pattern,h,(current,i)=>({p:spellChord(lowest(current.rootPc,36)+(grade>=2&&i%2?M.pc(current.pcs[2]-current.rootPc):0),current)}));
     }
-    if(rock&&grade>=4&&melody&&sourceName(name)!==focusSections.keys){
+    if((rock||develop)&&grade>=4&&melody&&sourceName(name)!==focusSections.keys){
       // A sustained left hand leaves room for faster right-hand motion.
       bass=voiced(R.held('C3',time),h,current=>({p:spellChord(lowest(current.rootPc,36),current)}));
     }
@@ -485,7 +499,12 @@ function generate(grade,seed,style='rock',version=9){
     }
     if(grade>=3&&['gothic','baroque'].includes(style)&&melody){
       const right=notes.filter(n=>!n.r&&typeof n.p==='string'),rising=right.length>1&&M.midi(right.at(-1).p)>M.midi(right[0].p);
-      bass=voiced(pulsePattern('e'),h,(current,i)=>{
+      // Answer a busy right hand with longer bass tones. In compound
+      // metre keep the dotted pulse instead of dividing it into quarters.
+      const moving=grade>=4&&notes.filter(n=>!n.r).length<4&&bar%2===1;
+      const lower=moving?pulsePattern('e'):meter.compound?pulsePattern('q.'):
+        grade===3?[{d:'q'},{d:'q'},{d:'h'}]:P.rhythm('walk',bar,meter,profile.rhythms.keys);
+      bass=voiced(lower,h,(current,i)=>{
         const tones=keyVoicing(current,49);
         if(recipe.id==='answered-invention'&&sourceName(name)!==focusSections.keys)tones.sort((a,b)=>(rising?-1:1)*(M.midi(a)-M.midi(b)));
         return{p:tones[i%3]};
@@ -726,7 +745,7 @@ function generate(grade,seed,style='rock',version=9){
   }
   if(navigation){const ns=sectionsByName;if(blues){ns.B.at(-1).instruction='To Coda';ns[unit[2]].at(-1).instruction='D.C. al Coda';}else if(navigation==='Fine'){ns.A[0].sign='segno';ns.B.at(-1).instruction='D.S. al Fine / Fine';}else if(navigation==='DC'){ns.A.at(-1).instruction='To Coda';ns.B.at(-1).instruction='D.C. al Coda';}else{ns.B[0].sign='segno';ns.B.at(-1).instruction='To Coda';ns.C.at(-1).instruction='D.S. al Coda';}if(ns.O)ns.O[0].sign='coda';}
   let number=0,startBeat=0;const sections=order.map(name=>{const bars=clone(sectionsByName[name]).map(b=>({...b,number:++number})),section={name,character:clone(sectionPlans[name]),...(name.endsWith('′')?{variationOf:sourceName(name)}:{}),startBar:number-bars.length+1,startBeat,time,groups:meter.groups,bars};startBeat+=bars.length*meter.len;return section;});
-  const piece={id:`practice-${grade}-${style}-${seed}`,generatorVersion:version,recipe:recipe.id,grade,seed,style,requestedStyle:style,focus:roleFocus.guitar,roleFocus,contrasting:true,theme:contour,motifFamily:motifPlan.family,musicalAccent:accent,rhythmicFigure,root,scale,harmonyScale,key,time,tempo,quarterTempo,swing,maxFret:profile.maxFret,form:sections.map(s=>s.name).join(''),bars:number,uniqueBars:names.reduce((n,name)=>n+sizes[name],0),featured,navigation,repeat:navigation?{from:1,to:unit.reduce((n,name)=>n+sizes[name],0),times:repeatCount}:null,
+  const piece={id:`practice-${grade}-${style}-${seed}`,generatorVersion:edition,recipe:recipe.id,grade,seed,style,requestedStyle:style,focus:roleFocus.guitar,roleFocus,contrasting:true,theme:contour,motifFamily:motifPlan.family,musicalAccent:accent,rhythmicFigure,root,scale,harmonyScale,key,time,tempo,quarterTempo,swing,maxFret:profile.maxFret,form:sections.map(s=>s.name).join(''),bars:number,uniqueBars:names.reduce((n,name)=>n+sizes[name],0),featured,navigation,repeat:navigation?{from:1,to:unit.reduce((n,name)=>n+sizes[name],0),times:repeatCount}:null,
     ...(blues?{chorusBars:12,choruses:number/12}:{}),
     programs:{guitar:27,keys:0,bass:33,drums:0},sections};
   const fitted=PracticePhrasing.fitTempo(piece,tempoRange);
@@ -735,10 +754,10 @@ function generate(grade,seed,style='rock',version=9){
   const lower=Math.min(tempoRange[0],fitted.tempoCeiling);
   const fitForm=min=>D.form({...formOptions,range:[min,fitted.tempoCeiling],requested:piece.quarterTempo});
   planned=fitForm(lower);
-  if((blues||rock)&&Math.abs(planned.duration/profile.durationSeconds-1)>profile.durationTolerance){
+  if(Math.abs(planned.duration/profile.durationSeconds-1)>profile.durationTolerance){
     // A full chorus can fall just outside the duration window at both ends.
     // Allow a slightly slower complete form while respecting the speed ceiling.
-    planned=fitForm(Math.max(30,lower-(rock?16:2)));
+    planned=fitForm(Math.max(30,lower-(blues?2:16)));
   }
   let finalNumber=0,finalBeat=0;
   piece.sections=planned.order.map(name=>{const original=sections.find(s=>s.name===name),bars=clone(original.bars).map(b=>({...b,number:++finalNumber}));const section={...original,bars,startBar:finalNumber-bars.length+1,startBeat:finalBeat};finalBeat+=bars.length*meter.len;return section;});
@@ -750,4 +769,4 @@ function generate(grade,seed,style='rock',version=9){
 
   return{piece,score:piece,bytes:Generator.encode(piece),focusSections};
 }
-export default {styles,availableStyles,styleForGrade,styleGrade,instruments,profiles,generate,selectionFor:(grade,seed,style)=>{const s=settings(grade,seed,style),motif=T.plan(grade,seed>>>0,style);return{focus:s.roleFocus,key:s.key,family:motif.family,rhythm:s.rhythmicFigure,recipe:s.recipe.id};},focusFor:(grade,seed,style)=>settings(grade,seed,style).roleFocus};
+export default {version,styles,availableStyles,styleForGrade,styleGrade,instruments,profiles,generate,selectionFor:(grade,seed,style)=>{const s=settings(grade,seed,style),motif=T.plan(grade,seed>>>0,style);return{focus:s.roleFocus,key:s.key,family:motif.family,rhythm:s.rhythmicFigure,recipe:s.recipe.id};},focusFor:(grade,seed,style)=>settings(grade,seed,style).roleFocus};
