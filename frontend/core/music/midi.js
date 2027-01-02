@@ -78,15 +78,17 @@ function clicks(events,count,pulse,channel=practiceCountChannel,offset=0){
 }
 const defaults={keys:0,guitar:27,bass:33,drums:0};
 const bandProgram=(role,program)=>role==='guitar'?defaults.guitar:program??defaults[role];
-function bandSetup(events,programs={}){
+const bandRoles=parts=>Object.keys(channels).filter(role=>!parts||parts[role]?.length);
+function bandSetup(events,programs={},parts){
   const volumes={guitar:84,keys:82,bass:88,drums:80};
-  for(const [role,ch] of Object.entries(channels)){
+  for(const role of bandRoles(parts)){
+    const ch=channels[role];
     const program=bandProgram(role,programs[role]);
     for(const [controller,value,order] of [[121,0,-9],[0,0,-8],[32,0,-8],[7,volumes[role],-6]])
       events.push({tick:0,data:[176|ch,controller,value],order});
     events.push({tick:0,data:[192|ch,program],order:-7});
+    if(role==='guitar')events.push({tick:0,data:[176|ch,91,24],order:-6});
   }
-  events.push({tick:0,data:[176|channels.guitar,91,24],order:-6});
 }
 function excerpt(sequence,{from=0,to=sequence.duration,countIn=0,pulse=1,countInChannel=9,channels:included,muteChannels=[]}={}) {
   if(!Number.isFinite(from)||!Number.isFinite(to)||from<0||to<=from||to>sequence.duration+1e-6||!Number.isInteger(countIn)||countIn<0||countIn>12||!Number.isFinite(pulse)||pulse<=0)throw Error('Invalid MIDI excerpt');
@@ -110,4 +112,4 @@ function excerpt(sequence,{from=0,to=sequence.duration,countIn=0,pulse=1,countIn
   for(const ch of new Set([...channelEvents.map(e=>e.data[0]&15),...(countIn?[countInChannel]:[])]))out.push({tick:end,data:[176|ch,64,0],order:3},{tick:end,data:[176|ch,123,0],order:4});
   return encode(out,end);
 }
-export default {channels,practiceCountChannel,bandProgram,bandSetup,clicks,encode,decode,meta,text,tempo,excerpt};
+export default {channels,practiceCountChannel,bandProgram,bandRoles,bandSetup,clicks,encode,decode,meta,text,tempo,excerpt};

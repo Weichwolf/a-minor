@@ -2,7 +2,6 @@
 import bisect
 import hashlib
 import json
-import re
 from collections import defaultdict, deque
 
 
@@ -146,12 +145,11 @@ def metadata(path, collection):
         bars = music['bars']
         played = sorted({bisect.bisect_right(bars, n[0])-1 for n in ns})
         sections = sorted({bar//4*4 for bar in played})
-        if collection == 'Gigajam':
-            pattern = r' Piano\.pdf$' if role == 'keys' else r'(?<!Bass) Guitar\.pdf$'
-            pdf = next((str(p.relative_to(folder)) for p in path.parent.iterdir()
-                        if re.search(pattern, p.name, re.I)), None)
-        else:
-            pdf = str(rel.with_suffix('.pdf')) if path.with_suffix('.pdf').is_file() else None
+        endings = [' Piano'] if role == 'keys' else [' Rock Guitar', ' Guitar']
+        if collection != 'Gigajam':
+            endings.append('')
+        pdf = next((str(rel.with_name(path.stem+ending+'.pdf')) for ending in endings
+                    if path.with_name(path.stem+ending+'.pdf').is_file()), None)
         parts[role] = dict(**demands(ns, bars[-1]-bars[0]), played=played, sections=sections,
                            bars=len(bars)-1, pdf=pdf, channels=mapping)
     return dict(collection=collection, title=title, grade=grade, path=str(rel), parts=parts, active=True)

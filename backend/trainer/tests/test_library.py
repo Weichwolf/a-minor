@@ -10,6 +10,28 @@ from ..models import Piece
 
 
 class Import(TestCase):
+    def test_sheet_music_matches_the_piece_and_role(self):
+        with TemporaryDirectory() as tmp, override_settings(EXTRA=Path(tmp)):
+            file = Path(tmp)/'Adagio.mid'
+            midi = mido.MidiFile()
+            track = midi.add_track()
+            track.append(mido.Message('note_on', note=60))
+            track.append(mido.Message('note_off', note=60, time=480))
+            midi.save(file)
+
+            def sheets():
+                parts = library.metadata(file, 'MIDI')['parts']
+                return [parts[role]['pdf'] for role in ('keys', 'guitar')]
+
+            for name in ['Other Piano', 'Adagio Bass Guitar', 'Adagio']:
+                (file.parent/(name+'.pdf')).touch()
+            self.assertEqual(sheets(), ['Adagio.pdf', 'Adagio.pdf'])
+            for name in ['Adagio Piano', 'Adagio Guitar']:
+                (file.parent/(name+'.pdf')).touch()
+            self.assertEqual(sheets(), ['Adagio Piano.pdf', 'Adagio Guitar.pdf'])
+            (file.parent/'Adagio Rock Guitar.pdf').touch()
+            self.assertEqual(sheets(), ['Adagio Piano.pdf', 'Adagio Rock Guitar.pdf'])
+
     def test_rescan_keeps_state_and_tempo_map(self):
         with TemporaryDirectory() as tmp, override_settings(EXTRA=Path(tmp),LIBRARY=Path(tmp)/'absent'):
             file=Path(tmp)/'Test.mid'
