@@ -7,7 +7,7 @@ export function trackPosition(panel){
   function clear(){
     previous?.classList.remove('playing-row');
     previous?.closest('.rep-section')?.classList.remove('current');
-    panel.querySelector('.current-bar')?.remove();
+    panel.style.removeProperty('--score-tail');
     previous=null;
   }
   function follow({i,bar}){
@@ -26,16 +26,6 @@ export function trackPosition(panel){
       previous=row;
     }
     ScoreSheet.follow(panel,row,bar);
-    panel.querySelector('.current-bar')?.remove();
-    const svg=row.querySelector('svg'),lines=svg.querySelectorAll('line.bar'),local=bar%4;
-    const x=local?lines[local-1].x1.baseVal.value:0;
-    const right=lines[local].x1.baseVal.value,box=svg.viewBox.baseVal;
-    const marker=document.createElementNS('http://www.w3.org/2000/svg','line');
-    marker.setAttribute('class','current-bar');
-    marker.setAttribute('x1',x);marker.setAttribute('x2',right);
-    marker.setAttribute('y1',box.y+box.height-2);
-    marker.setAttribute('y2',box.y+box.height-2);
-    svg.append(marker);
   }
   return {clear,follow};
 }

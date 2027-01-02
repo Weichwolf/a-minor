@@ -5,9 +5,14 @@ import PracticeRhythm from '../generator/rhythm.js';
 
 // Shared four-bar engraving and playback positioning for practice and training.
 function follow(panel,row,bar){
-  const offset=row.getBoundingClientRect().top-panel.getBoundingClientRect().top;
-  if(offset<8||offset+row.offsetHeight>panel.clientHeight-8)
-    panel.scrollTop+=offset-Math.max(8,(panel.clientHeight-row.offsetHeight)*.22);
+  // Leave room for the last system to reach the same reading position.
+  const first=panel.querySelector('.scorewrap');
+  const top=row.getBoundingClientRect().top-first.getBoundingClientRect().top;
+  panel.style.setProperty('--score-tail',Math.max(0,panel.clientHeight-row.offsetHeight)+'px');
+  panel.scrollTop=top;
+  const box=row.getBoundingClientRect();
+  if(box.top<0||box.bottom>window.innerHeight)
+    window.scrollBy(0,box.top-12);
   // On narrow screens follow the barlines of the engraved system.
   const strip=row.firstElementChild;
   if(strip.scrollWidth>strip.clientWidth){

@@ -183,7 +183,11 @@ import MidiScore from '../../core/notation/midi-score.js';
   }
   async function save(result){
     const {marks,sample,performanceTicks,...values}=result;
-    if(task.whole&&task.source==='Gigajam'&&result.grade>(task.best??-1)){
+    // A silent ending can mean that the player lost their place or the input dropped.
+    const lastHit=marks.findLast(m=>m.hit);
+    const silentBars=new Set(marks.filter(m=>m.expected&&m.t>lastHit?.t).map(m=>m.bar));
+    if(task.whole&&silentBars.size>=2&&result.grade<70)values.interrupted=true;
+    if(task.whole&&!values.interrupted&&task.source==='Gigajam'&&result.grade>(task.best??-1)){
       if(performanceTicks.length)values.performanceTicks=performanceTicks;
       else notice('Keine Tonhöhe sicher erkannt. Keine Gigajam-Datei gespeichert.');
     }
@@ -198,6 +202,7 @@ import MidiScore from '../../core/notation/midi-score.js';
       const best=plan.library.find(t=>t.piece===task.piece);
       task.best=best?.best;
       if(best?.best!=null)$('report').insertAdjacentHTML('beforeend','<br>'+download(best));
+      if(values.interrupted)notice('Am Ende fehlen mehrere Takte. Dein Übungsstand bleibt erhalten.');
       if(response.exportError)notice('Der Versuch wurde gewertet, die Gigajam-Datei konnte nicht gespeichert werden.');
       const next=plan.tasks[0];
       text('next',plan.goal.complete?'Freiwillig weiterspielen →':'Weiter · '+next.title+' →');
