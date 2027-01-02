@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from trainer.library import checked, identity, metadata, root, studies
+from trainer.library import checked, identity, metadata, root
 from trainer.models import Piece
 
 
@@ -8,7 +8,7 @@ class Command(BaseCommand):
     help = 'Index local MIDI files without publishing or copying them.'
 
     def handle(self, **kwargs):
-        self.update('Generator', dict(studies()))
+        Piece.objects.filter(collection='Generator', active=True).update(active=False)
         for collection in ('Gigajam', 'MIDI'):
             folder = root(collection)
             if not folder.is_dir():

@@ -14,6 +14,11 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     const {midi}=require('../fixtures/practice-fixture.cjs')();
     const sample=require('../fixtures/practice-fixture.cjs').singleNote(midi,45,.5,1);
     fs.writeFileSync(path.join(root,'Test.mid'),sample);
+    const eightBars=midi.encode([{tick:0,data:midi.tempo(60)},...Array.from({length:16},(_,i)=>[
+      {tick:i*960,data:[147,60,70]}, {tick:i*960+480,data:[131,60,0]}
+    ]).flat()],32*480);
+    fs.writeFileSync(path.join(root,'Eight.mid'),eightBars);
+    fs.writeFileSync(path.join(root,'Eight.json'),JSON.stringify({channels:{keys:4}}));
     for(const cmd of ['migrate','scan_music'])execFileSync(python,['backend/manage.py',cmd],{env});
     execFileSync(python,['backend/manage.py','allow_email','test@example.test'],{env});
     server=spawn(python,['-m','gunicorn','--chdir','backend','config.wsgi:application','--bind','127.0.0.1:0'],{env});
@@ -319,21 +324,24 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),retryCsv);
     await page.click('[data-queue="0"]');await page.waitForSelector('#play:enabled');
     assert.match(await page.innerText('#kind'),/Transfer/i);
-    assert.match(await page.innerText('#title'),/Rock|Doom/);
-    assert.match(await page.innerText('#position'),/Takt 1–4/);
-    await page.waitForSelector('#rep-scores .score .chord');
+    assert.equal(await page.innerText('#title'),'Eight');
+    assert.equal(await page.innerText('#position'),'Takt 1–4');
     await page.setViewportSize({width:390,height:844});
+    await page.click('[data-view=course]');
+    assert.equal(await page.locator('#rows .entry').count(),2);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const entry=page.locator('#rows .entry').filter({hasText:'Eight'});
+    await entry.getByRole('button',{name:'Ganzes Stück',exact:true}).click();
+    await page.waitForSelector('#play:enabled');
+    assert.equal(await page.innerText('#position'),'Ganzes Stück');
+    assert.match(await page.innerText('#tempo'),/100 %/);
+    assert.equal(await page.locator('#rep-scores .scorewrap').count(),2);
+    await page.click('[data-view=course]');
+    await entry.getByRole('button',{name:'Passage',exact:true}).click();
+    await page.waitForSelector('#play:enabled');
+    assert.equal(await page.innerText('#position'),'Takt 1–4');
+    assert.equal(await page.locator('#rep-scores .scorewrap').count(),1);
     await page.setViewportSize({width:1280,height:800});
-    for(const [name,style] of Object.entries({Rock:'rock',Doom:'doom',Blues:'blues',Gothic:'gothic',Barock:'baroque',Lounge:'lounge',Progressive:'progressive'})){
-      await page.click('[data-view=course]');
-      await page.selectOption('#grade','5');
-      await page.locator('#rows .entry').filter({hasText:new RegExp('^'+name+' ·')}).first().locator('button').click();
-      await page.waitForSelector('#play:enabled');
-      await page.waitForSelector('#rep-scores .score .head');
-      assert.match(await page.getAttribute('#sheet','href'),new RegExp('/keys/5/'+style+'/'));
-      assert.equal(await page.innerText('#position'),'Takt 1–4');
-    }
     // A completed session is reconstructed from saved runs on reload.
     execFileSync(python,['backend/manage.py','shell','-c',`
 from trainer.models import Attempt
@@ -394,7 +402,7 @@ for start in (0, 4):
     assert.equal(replay.status(),400);
     assert.equal(await page.locator('[type=password]').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS public generator, email OTP, single use, MIDI, resume, targeted generator, audio input, logout');
+    console.log('PASS public generator, email OTP, single use, MIDI, resume, full pieces and passages, audio input, logout');
   }finally{
     await browser?.close();server?.kill();
     fs.rmSync(root,{recursive:true,force:true});

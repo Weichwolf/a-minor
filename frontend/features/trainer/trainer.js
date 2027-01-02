@@ -1,7 +1,7 @@
 import {award,level,progress,rating} from './progress.js';
 import {instrumentTitle} from '../../i18n/instruments.js';
 import {escapeMarkup as esc} from '../../core/escape.js';
-import {generated,archived} from '../../core/generator/drill.js';
+import {archived} from '../../core/generator/drill.js';
 import {prepare} from '../../core/performance/sequence.js';
 import {createPlayer} from '../../components/player/player.js';
 import {createMixer, bindMaster} from '../../components/mixer/mixer.js';
@@ -50,7 +50,9 @@ import MidiScore from '../../core/notation/midi-score.js';
     $('archive').hidden=!showPast||!plan.archive;
     const items=showPast?plan.history.map(({task:t,date,score,result})=>
       `<div class="entry"><span>${esc(t.title)} · ${label(t)}</span><small>${date}</small><small>${t.speed} % Tempo · ${result.pitch} % Treffer · ${result.timing} % Timing${result.jitter!=null?' · Jitter '+result.jitter+' ms':''}${result.correction!=null?' · Nulllinie '+result.correction+' ms':''}</small><strong>${score} % · ${rating(score,plan.levels)}</strong></div>`):
-      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${award(t.stars,plan.levels)}${t.originalBest==null?'':' · '+t.originalBest+' %'}<br>${rank(t)} ${download(t)}</small><small>${t.due===0?'Heute wiederholen':t.due?'In '+t.due+' Übungstagen':label(t)}</small><button data-pick="${i}">Üben →</button></div>`);
+      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${award(t.stars,plan.levels)}${t.originalBest==null?'':' · '+t.originalBest+' %'}<br>${rank(t)} ${download(t)}</small><small>${t.due===0?'Heute wiederholen':t.due?'In '+t.due+' Übungstagen':label(t)}</small><div class="piece-actions">
+        ${t.whole&&t.speed===100?'':`<button data-pick="${i}">${t.whole?'Tempo '+t.speed+' %':'Passage'}</button>`}
+        <button data-pick="${i}" data-full>Ganzes Stück</button></div></div>`);
     $('rows').innerHTML=items.join('')||'<p>Hier sind noch keine Einträge.</p>';
     disable();
   }
@@ -118,14 +120,13 @@ import MidiScore from '../../core/notation/midi-score.js';
     try{
       const data=await api(t.piece+'/music');
       if(ticket!==selection)return;
-      if(data.seed!=null)Object.assign(data,generated(data,role));
       mixer.bind(document,instrumentTitle,stop,data.parts);
       music=data;segment=prepare(data,t,role,false);
       if(!segment.targets.length)throw Error('In diesem Abschnitt fehlen Noten.');
       if(t.whole&&t.source==='Gigajam')$('advice').append(' Dein bester Durchlauf wird als Gigajam-Datei gespeichert.');
-      if(t.pdf||data.link){
-        $('sheet').hidden=false;$('sheet').href=t.pdf?url(t.piece+'/pdf'):data.link;
-        text('sheet',t.pdf?'Noten als PDF ↗':'Zur Partitur ↗');
+      if(t.pdf){
+        $('sheet').hidden=false;$('sheet').href=url(t.piece+'/pdf');
+        text('sheet','Noten als PDF ↗');
       }
       text('tempo',Math.round(60/segment.pulse)+' BPM · '+t.speed+' %');
       engrave();
@@ -194,7 +195,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     }
     if(sample)values.jitter=sample.jitter;
     try{
-      const response=await api('attempt',{...values,retry,version:plan.version,day:plan.day,piece:task.piece,seconds:Math.max(1,Math.round(segment.length))});
+      const response=await api('attempt',{...values,retry,fullRun:task.fullRun,version:plan.version,day:plan.day,piece:task.piece,seconds:Math.max(1,Math.round(segment.length))});
       plan=response.plan;
       const timing=result.offset>0?'spät':result.offset<0?'früh':'Abweichung';
       text('report',response.score+' % · '+rating(response.score,plan.levels)+' · '+result.pitch+' % Treffer · '+result.timing+' % Timing');
@@ -233,7 +234,14 @@ import MidiScore from '../../core/notation/midi-score.js';
     if(id==='today'&&segment)player.resize();
   }
   $('views').onclick=e=>{if(e.target.dataset.view&&!player.busy&&!pending)view(e.target.dataset.view);};
-  $('rows').onclick=e=>{if(e.target.dataset.pick){view('today');choose(plan.library[e.target.dataset.pick]);$('title').scrollIntoView({block:'center'});}};
+  $('rows').onclick=e=>{
+    const button=e.target.closest('[data-pick]');
+    if(!button)return;
+    const piece=plan.library[button.dataset.pick];
+    view('today');
+    choose(button.hasAttribute('data-full')?{...piece,...piece.fullPiece}:piece);
+    $('title').scrollIntoView({block:'center'});
+  };
   $('archive').onclick=async()=>{
     const ticket=selection;
     try{

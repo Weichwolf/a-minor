@@ -4,7 +4,8 @@ const AM=require('../fixtures/practice-fixture.cjs')();
 const {pitch,analyze}=require('../../frontend/core/input/pitch.js');
 const {compare}=require('../../frontend/core/performance/scoring.js');
 const {prepare}=require('../../frontend/core/performance/sequence.js');
-const {generated,archived}=require('../../frontend/core/generator/drill.js');
+const {generated}=require('../fixtures/generated.js');
+const {archived}=require('../../frontend/core/generator/drill.js');
 
 test('MIDI chords, wrong pitches, late entries, misses and extra attacks',()=>{
   const expected=[{t:0,p:60,bar:3},{t:0,p:64,bar:3},{t:1,p:67,bar:4}];
@@ -218,7 +219,7 @@ test('G2 D3 rejects a brief B3 resonance and ambiguous partials but keeps a sust
 });
 
 test('every indexed score has stable ranges from two-bar repairs to full takes',()=>{
-  const index=require('../../frontend/core/generator/transfer.json');
+  const index=require('../fixtures/transfer.json');
   assert.equal(new Set(index.map(row=>row.id)).size,index.length);
   for(const role of ['keys','guitar'])for(const grade of [0,1,2,3,4,5]){
     const styles=new Set(index.filter(e=>e.role===role&&e.grade===grade).map(e=>e.style));

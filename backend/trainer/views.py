@@ -54,9 +54,6 @@ def media(request, role, pk, kind):
         response['Content-Disposition'] = content_disposition_header(
             True, f'{piece.title} - {best.best_score}.{performance.EXTENSIONS[role]}')
         return response
-    if kind == 'music' and 'seed' in part:
-        return JsonResponse(dict(seed=part['seed'], style=part['style'], grade=piece.grade,
-                                 runs=performance.best_runs(request.user, role, piece)))
     folder = library.root(piece.collection)
     try:
         if kind == 'pdf' and part['pdf']:
@@ -84,9 +81,14 @@ def submit(request, role):
         data = json.loads(request.body)
         if data['version'] != state['version'] or data['day'] != state['day']:
             return JsonResponse({'error':'Plan wurde aktualisiert. Bitte neu laden.'},status=409)
-        task = next(t for t in state['tasks']+state['library'] if t['piece']==data['piece'])
-        if 'block' not in task:
-            task = dict(task, block='full' if task['whole'] else 'study')
+        if data.get('fullRun') is True:
+            task = next(t for t in state['library'] if t['piece'] == data['piece'])
+            task.update(task.pop('fullPiece'))
+        else:
+            task = next(t for t in state['tasks']+state['library'] if t['piece']==data['piece'])
+            task.pop('fullPiece', None)
+            if 'block' not in task:
+                task = dict(task, block='full' if task['whole'] else 'study')
         advance = True
         if data.get('retry'):
             if not state['done'] or state['history'][0]['task']['piece'] != task['piece']:
