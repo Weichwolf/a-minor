@@ -288,6 +288,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       `1,A2,A2,${startMs},${endMs},100,Gespielt,100`
     ]);
     assert.match(await page.innerText('#report'),/^100 %/);
+    assert.match(await page.innerText('#report'),/Distinction/);
+    assert.equal(await page.locator('#report .award').count(),1);
     const retry=page.waitForRequest(r=>r.url().endsWith('/keys/attempt/'));
     await page.click('#retry');
     await page.waitForSelector('#next');
@@ -300,7 +302,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.reload();await page.waitForSelector('#play:enabled');
     assert.match(await page.innerText('#stats'),/2 Versuche · 0:[0-9]{2} Spielzeit/);
     await page.click('[data-view=course]');
-    assert.equal(await page.locator('#path .entry').count(),7);
+    assert.equal(await page.locator('#path .entry .award').count(),7);
+    assert.match(await page.innerText('#path'),/Pass ab 65 %.*Merit ab 75 %.*Distinction ab 85 %/);
     await page.click('[data-view=profile]');
     assert.match(await page.innerText('#profile'),/100 %/);
     await page.click('[data-view=today]');

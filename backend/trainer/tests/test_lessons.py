@@ -34,7 +34,7 @@ class Lessons(TestCase):
 
     def test_personalization_and_recovery(self):
         self.add_transfer()
-        self.play(timing=20)
+        self.play(timing=18)
         plan = self.state()
         self.assertEqual(plan['tasks'][0]['skill'],'heldValues')
         self.assertEqual(plan['tasks'][1]['speed'],60)
@@ -42,8 +42,8 @@ class Lessons(TestCase):
         self.assertEqual(course.plan(self.a,'guitar')['done'],0)
         self.play()
         self.assertEqual(self.state()['tasks'][0]['piece'],'one')
-        self.play(grade=75)
-        self.assertEqual(Progress.objects.get(piece=self.piece).tempo,60)
+        self.play(grade=65)
+        self.assertEqual(Progress.objects.get(piece=self.piece).tempo,75)
         self.assertEqual(self.state()['done'],3)
 
     def test_full_tempo_and_recall_on_separate_days(self):
@@ -75,7 +75,7 @@ class Lessons(TestCase):
             skip(1)
             full()
         skip(1)
-        full(worst=6, pitch=36)
+        full(worst=6, pitch=16)
         self.assertEqual(Progress.objects.get().section, 1)
         self.assertEqual(Progress.objects.get().passes, 0)
 
@@ -90,11 +90,11 @@ class Lessons(TestCase):
         self.assertTrue(self.state()['tasks'][0]['whole'])
         self.play()
         self.play()
-        self.play(grade=94)
+        self.play(grade=64)
         self.assertEqual(Progress.objects.get().passes, 0)
         self.piece.parts['keys']['played'] = [0, 6]
         self.piece.save()
-        self.play(grade=60, worst=6)
+        self.play(grade=59, worst=6)
         repair = self.state()['library'][0]
         self.assertEqual((repair['start'], repair['end']), (5, 7))
 
@@ -141,16 +141,16 @@ class Lessons(TestCase):
 
         run(0, seconds=1800)
         self.assertFalse(self.state()['goal']['complete'])
-        run(0, timing=79, grade=90)
+        run(0, grade=64)
         run(0)
         self.assertEqual(self.state()['goal']['confirmed'], 0)
-        run(0, grade=85, timing=80)
+        run(0, grade=65, timing=60)
         run(0)
         self.assertEqual(self.state()['goal']['confirmed'], 1)
         run(4)
         run(4)
         for _ in range(13):
-            run(4, grade=75)
+            run(4, grade=64)
         self.assertEqual(self.state()['goal'], dict(target=2, confirmed=2, full=False, complete=True))
         self.assertFalse(course.plan(self.a, 'guitar')['goal']['complete'])
         self.assertFalse(course.plan(self.b, 'keys')['goal']['complete'])
@@ -163,7 +163,7 @@ class Lessons(TestCase):
     def test_stalled_practice_slows_down_and_suggests_a_change(self):
         self.add_transfer()
         for _ in range(3):
-            self.play(grade=78)
+            course.record(self.a, 'keys', self.state()['library'][0], dict(GOOD, grade=64))
         self.assertEqual(Progress.objects.get().tempo, 60)
         self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
 
@@ -174,12 +174,35 @@ class Lessons(TestCase):
         self.assertEqual(self.state()['goal']['confirmed'], 1)
         self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
 
+    def test_stars_use_completion_then_personal_bests_at_original_tempo(self):
+        self.add_transfer()
+        def award():
+            return self.state()['milestones'][0]
+        self.assertEqual(award()['stars'], 0)
+        self.play()
+        self.play(grade=75)
+        self.assertEqual(self.state()['library'][0]['stars'], 1)
+        task = dict(self.state()['library'][0], whole=True, start=0, end=8, speed=85)
+        course.record(self.a, 'keys', task, dict(GOOD, grade=100))
+        self.assertEqual(award()['completed'], 0)
+        task.update(speed=100, threshold=95)
+        course.record(self.a, 'keys', task, dict(GOOD, grade=40, interrupted=True))
+        self.assertEqual(award()['completed'], 0)
+        for score, stars in [(0, 2), (64, 2), (65, 3), (74, 3), (75, 4), (84, 4), (85, 5), (60, 5)]:
+            course.record(self.a, 'keys', task, dict(GOOD, grade=score))
+            self.assertEqual(self.state()['library'][0]['stars'], stars)
+            self.assertEqual(award()['stars'], 1)
+        course.record(self.a, 'keys', dict(task, piece='two'), dict(GOOD, grade=65))
+        self.assertEqual((award()['average'], award()['stars']), (75, 4))
+        self.assertEqual(course.plan(self.b, 'keys')['milestones'][0]['stars'], 0)
+        self.assertEqual(course.plan(self.a, 'guitar')['milestones'][0]['stars'], 0)
+
     def test_grade_five_and_optional_transfer(self):
         self.piece.grade = 5
         self.add_transfer()
         self.piece.save()
         Progress.objects.create(user=self.a, role='keys', piece=self.piece, section=2, tempo=100)
-        self.play(grade=97, seconds=720)
+        self.play(grade=64, seconds=720)
         self.assertFalse(self.state()['goal']['complete'])
         self.assertEqual(Progress.objects.get().passes, 0)
         self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
@@ -188,7 +211,7 @@ class Lessons(TestCase):
         self.assertEqual(state['seconds'], 1020)
         self.assertEqual(state['tasks'][0]['block'], 'full')
         self.assertEqual(state['skills'][0]['recent'], 100)
-        self.play(grade=98)
+        self.play(grade=65)
         self.assertTrue(self.state()['goal']['complete'])
         self.assertEqual(Progress.objects.get(piece=self.piece).passes, 1)
         self.assertEqual(self.state()['milestones'][-1]['days'], 600)
@@ -335,7 +358,7 @@ class Lessons(TestCase):
         self.assertEqual(submit(75, [[0, 128, .5]]).status_code, 400)
         self.assertEqual(submit(75, [[0, 60, -1]]).status_code, 400)
         self.assertEqual(Attempt.objects.count(), 0)
-        for grade, pitch in [(75, 60), (60, 61), (75, 64), (70, 65)]:
+        for grade, pitch in [(74, 60), (60, 61), (74, 64), (70, 65)]:
             response = submit(grade, [[.015, pitch, .5]])
             self.assertEqual(response.status_code, 200)
             self.assertNotIn('take', response.json()['plan']['history'][0]['result'])
