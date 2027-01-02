@@ -3,10 +3,13 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import mean
 
+from django.db.models import IntegerField, Max, Q
 from django.utils import timezone
 
 from .models import Attempt
 
+PASS, MERIT, DISTINCTION = 65, 75, 85
+LEVELS = {'Pass': PASS, 'Merit': MERIT, 'Distinction': DISTINCTION}
 ROLES = ('keys', 'guitar')
 MILESTONES = ((2, 33), (5, 83), (9, 150), (15, 250), (24, 400), (33, 550), (36, 600))
 
@@ -28,13 +31,40 @@ def calendar(user, today):
                                instruments=summary, shared=shared)
 
 
+def stars(done, total, score):
+    if not total or 2*done < total:
+        return 0
+    if done < total:
+        return 1
+    return 2 + sum(score >= limit for limit in LEVELS.values())
+
+
+def award_pieces(history, library):
+    # Re-evaluate historical scores, including zero, without rewriting the attempts.
+    original = Q(task__whole=True, task__speed=100, result__interrupted__isnull=True)
+    records = history.order_by().values('piece_id').annotate(
+        top=Max('score', filter=original), reached=Max('task__section', output_field=IntegerField()))
+    by_piece = {row['piece_id']: row for row in records}
+    for task in library:
+        record = by_piece.get(task['piece'], {})
+        score = record.get('top')
+        task['originalBest'] = score
+        # A later repair task must not remove a previously earned progress star.
+        reached = max(task['section'], record.get('reached') or 0)
+        task['stars'] = (stars(1, 1, score) if score is not None else
+                         int(task['total'] > 0 and reached*2 >= task['total']))
+
+
 def milestones(start, library):
     rows = []
     for grade, (months, days) in enumerate(MILESTONES):
         year, month = divmod(start.month-1+months, 12)
         end = date(start.year+year, month+1, 1)-timedelta(days=1)
         pieces = [t for t in library if t['grade'] == min(grade, 5)]
-        rows.append(dict(end=end.isoformat(), days=days, total=len(pieces),
+        scores = [p['originalBest'] for p in pieces if p['originalBest'] is not None]
+        average = mean(scores) if scores else 0
+        rows.append(dict(completed=len(scores), stars=stars(len(scores), len(pieces), average),
+                         average=round(average, 1) if scores else None, end=end.isoformat(), days=days, total=len(pieces),
                          secure=sum(t['secure'] for t in pieces),
                          perfect=sum(t['peak'] == 100 for t in pieces)))
     return rows
@@ -46,14 +76,10 @@ def metrics(values):
     return dict(count=len(values), recent=average(values[:5]), previous=average(values[5:10]))
 
 
-def passed(score, result):
-    return score >= 85 and min(result['pitch'], result['timing']) >= 80
-
-
 def failures(recent):
     count = 0
     for attempt in recent:
-        if attempt.piece_id != recent[0].piece_id or passed(attempt.score, attempt.result):
+        if attempt.piece_id != recent[0].piece_id or attempt.score >= PASS:
             break
         count += 1
     return count
@@ -77,9 +103,9 @@ def daily_session(history, today, target):
         if not piece:
             previous = None
             continue
-        good = passed(score, result)
+        good = score >= PASS
         if task.get('whole'):
-            if good and task['speed'] == 100 and score >= task['threshold']:
+            if good and task['speed'] == 100:
                 full = True
             previous = None
         else:
@@ -129,7 +155,7 @@ def coaching_history(user, role):
             scores['timing'].append(timing)
             if whole and speed == 100:
                 scores['original'].append(score)
-            if not weeks and piece and score < 85 and bar is not None:
+            if not weeks and piece and score < MERIT and bar is not None:
                 trouble[piece, bar+1] += 1
         periods.append(dict(start=start.isoformat(), end=end.isoformat(), days=len(days),
                             recordedSeconds=seconds, attempts=len(scores['pitch']),

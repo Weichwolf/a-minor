@@ -1,4 +1,4 @@
-import {level,progress} from './progress.js';
+import {award,level,progress,rating} from './progress.js';
 import {instrumentTitle} from '../../i18n/instruments.js';
 import {escapeMarkup as esc} from '../../core/escape.js';
 import {generated,archived} from '../../core/generator/drill.js';
@@ -49,8 +49,8 @@ import MidiScore from '../../core/notation/midi-score.js';
     $('grade').hidden=showPast;
     $('archive').hidden=!showPast||!plan.archive;
     const items=showPast?plan.history.map(({task:t,date,score,result})=>
-      `<div class="entry"><span>${esc(t.title)} · ${label(t)}</span><small>${date}</small><small>${t.speed} % Tempo · ${result.pitch} % Treffer · ${result.timing} % Timing${result.jitter!=null?' · Jitter '+result.jitter+' ms':''}${result.correction!=null?' · Nulllinie '+result.correction+' ms':''}</small><strong>${score} %</strong></div>`):
-      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${rank(t)} ${download(t)}</small><small>${t.due===0?'Heute wiederholen':t.due?'In '+t.due+' Übungstagen':label(t)}</small><button data-pick="${i}">Üben →</button></div>`);
+      `<div class="entry"><span>${esc(t.title)} · ${label(t)}</span><small>${date}</small><small>${t.speed} % Tempo · ${result.pitch} % Treffer · ${result.timing} % Timing${result.jitter!=null?' · Jitter '+result.jitter+' ms':''}${result.correction!=null?' · Nulllinie '+result.correction+' ms':''}</small><strong>${score} % · ${rating(score,plan.levels)}</strong></div>`):
+      plan.library.map((t,i)=>t.grade!==Number($('grade').value)?'':`<div class="entry"><span>${esc(t.title)}</span><small>${award(t.stars,plan.levels)}${t.originalBest==null?'':' · '+t.originalBest+' %'}<br>${rank(t)} ${download(t)}</small><small>${t.due===0?'Heute wiederholen':t.due?'In '+t.due+' Übungstagen':label(t)}</small><button data-pick="${i}">Üben →</button></div>`);
     $('rows').innerHTML=items.join('')||'<p>Hier sind noch keine Einträge.</p>';
     disable();
   }
@@ -108,13 +108,13 @@ import MidiScore from '../../core/notation/midi-score.js';
     const weakness=plan.weak==='pitch'?'Tonwechsel':'Einsätze';
     const tip=t.skill?i18n.t('focus_'+t.skill):
       t.due!=null?'Bisher '+t.passes+' erfolgreiche Durchläufe im Originaltempo.':
-      last&&last.score<85?'Achte auf Takt '+(last.result.worst+1)+'. '+(last.result.timing<last.result.pitch?
+      last&&last.score<plan.levels.Pass?'Achte auf Takt '+(last.result.worst+1)+'. '+(last.result.timing<last.result.pitch?
         'Zähle die Schläge laut mit und halte den Puls auch in den Pausen.':'Bereite den nächsten Griff schon vor dem Wechsel vor.'):
-      plan.history.length&&plan.averages[plan.weak]<85?'Dein Schwerpunkt heute: '+weakness+'.': '';
+      plan.history.length&&plan.averages[plan.weak]<plan.levels.Merit?'Dein Schwerpunkt heute: '+weakness+'.': '';
     text('why',tip);
     text('advice',t.due===0?'Spiele ohne vorheriges Anhören. So prüfst du, was du behalten hast.':
-      t.whole?'Verbinde die Abschnitte und halte den Puls bis zum Schluss. Ab '+t.threshold+' % im Originaltempo folgt die Wiederholung an einem anderen Tag.':
-      'Höre zuerst zu, dann übernimm deine Stimme. Ab 85 % steigt das Tempo, ab 90 % bei mindestens 85 % Tempo geht es weiter.');
+      t.whole?'Verbinde die Abschnitte und halte den Puls bis zum Schluss. Ab '+plan.levels.Pass+' % im Originaltempo folgt die Wiederholung an einem anderen Tag.':
+      'Höre zuerst zu, dann übernimm deine Stimme. Ab '+plan.levels.Pass+' % steigt das Tempo, ab '+plan.levels.Merit+' % bei mindestens 85 % Tempo geht es weiter.');
     try{
       const data=await api(t.piece+'/music');
       if(ticket!==selection)return;
@@ -186,7 +186,7 @@ import MidiScore from '../../core/notation/midi-score.js';
     // A silent ending can mean that the player lost their place or the input dropped.
     const lastHit=marks.findLast(m=>m.hit);
     const silentBars=new Set(marks.filter(m=>m.expected&&m.t>lastHit?.t).map(m=>m.bar));
-    if(task.whole&&silentBars.size>=2&&result.grade<70)values.interrupted=true;
+    if(task.whole&&silentBars.size>=2&&result.grade<plan.levels.Pass)values.interrupted=true;
     if(task.whole&&!values.interrupted&&task.source==='Gigajam'&&result.grade>(task.best??-1)){
       if(performanceTicks.length)values.performanceTicks=performanceTicks;
       else notice('Keine Tonhöhe sicher erkannt. Keine Gigajam-Datei gespeichert.');
@@ -196,11 +196,12 @@ import MidiScore from '../../core/notation/midi-score.js';
       const response=await api('attempt',{...values,retry,version:plan.version,day:plan.day,piece:task.piece,seconds:Math.max(1,Math.round(segment.length))});
       plan=response.plan;
       const timing=result.offset>0?'spät':result.offset<0?'früh':'Abweichung';
-      text('report',response.score+' % · '+result.pitch+' % Treffer · '+result.timing+' % Timing');
+      text('report',response.score+' % · '+rating(response.score,plan.levels)+' · '+result.pitch+' % Treffer · '+result.timing+' % Timing');
       text('feedback',result.missed+' verpasst · '+result.extra+' zusätzlich · '+Math.abs(result.offset)+' ms '+timing+(sample?' · Jitter '+sample.jitter+' ms':'')+
         (response.score<100?' · Fokus: Takt '+(result.worst+1):''));
       const best=plan.library.find(t=>t.piece===task.piece);
       task.best=best?.best;
+      if(best)$('report').insertAdjacentHTML('beforeend','<br>Stück · '+award(best.stars,plan.levels));
       if(best?.best!=null)$('report').insertAdjacentHTML('beforeend','<br>'+download(best));
       if(values.interrupted)notice('Am Ende fehlen mehrere Takte. Dein Übungsstand bleibt erhalten.');
       if(response.exportError)notice('Der Versuch wurde gewertet, die Gigajam-Datei konnte nicht gespeichert werden.');

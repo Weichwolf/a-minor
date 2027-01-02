@@ -9,7 +9,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from . import course, library, performance
+from . import course, insights, library, performance
 from .models import Piece, Progress
 
 
@@ -105,7 +105,7 @@ def submit(request, role):
                 if type(data[field]) is not int or not low <= data[field] <= high:
                     raise ValueError(field)
                 result[field] = data[field]
-        if task['whole'] and data.get('interrupted') is True and result.get('grade', 100) < 70:
+        if task['whole'] and data.get('interrupted') is True and result.get('grade', 100) < insights.PASS:
             result['interrupted'] = True
         take = data.get('take')
         if take is not None:

@@ -75,3 +75,4 @@ main:has(.dashboard){width:min(96%,1600px)}
 
 #reset-latency{font-size:13px;padding:6px 9px}
 .entry a{display:block}
+.award>span{white-space:nowrap;color:#f5c65d;letter-spacing:1px}.award>span>span{color:var(--muted)}

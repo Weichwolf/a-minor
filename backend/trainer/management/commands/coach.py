@@ -65,6 +65,6 @@ class Command(BaseCommand):
             report[role] = dict(settings=dict(sections=config.sections, note=config.note,
                                               focus=config.focus, piece=config.priority_id),
                                 **insights.coaching_history(user, role),
-                                **{k: state[k] for k in ('day', 'calendar', 'seconds', 'blocks', 'goal',
+                                **{k: state[k] for k in ('day', 'levels', 'calendar', 'seconds', 'blocks', 'goal',
                                    'weak', 'trends', 'skills', 'milestones', 'tasks', 'library', 'history')})
         self.stdout.write(json.dumps(report, ensure_ascii=False))

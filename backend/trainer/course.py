@@ -37,8 +37,8 @@ def lesson(piece, role, state, day):
                 source=piece.collection, style=part.get('style'),
                 start=start, end=end, stage=stage, best=state.best_score, whole=whole,
                 speed=state.tempo, pdf=bool(part['pdf']), peak=state.peak,
-                passes=state.passes, secure=state.passes >= 3 and state.peak >= 98,
-                section=index, total=total, threshold=98 if piece.grade == 5 else 95,
+                passes=state.passes, secure=state.passes >= 3 and state.peak >= insights.DISTINCTION,
+                section=index, total=total,
                 due=max(0, state.review_day-day) if state.review_day is not None else None)
 
 
@@ -92,7 +92,7 @@ def schedule(library, states, config, recent, evidence, focus, returning):
     goal = evidence['goal']
     last = recent[0] if evidence['done'] else None
     vary = goal['confirmed'] or evidence['failures'] >= 3 or (
-        last and last.piece_id == base['piece'] and (last.score < 70 or last.task.get('whole')))
+        last and last.piece_id == base['piece'] and (last.score < insights.PASS or last.task.get('whole')))
     streak = recent[:min(4, evidence['done'])]
     change = len(streak) == 4 and all(a.piece_id == base['piece'] for a in streak)
     if pin:
@@ -126,7 +126,7 @@ def plan(user, role, config=None):
     averages = {k: evidence['trends'][k]['recent'] for k in ('pitch', 'timing')}
     focus = min(averages, key=averages.get) if recent else 'pitch'
     last = recent[0] if recent else None
-    if last and last.score < 80:
+    if last and last.score < insights.MERIT:
         focus = min(averages, key=last.result.get)
     if config.focus != 'auto':
         focus = config.focus
@@ -134,20 +134,21 @@ def plan(user, role, config=None):
     def difficulty(piece):
         part = piece.parts[role]
         cost = part['density']
-        if recent and averages[focus] < 85:
+        if recent and averages[focus] < insights.DISTINCTION:
             cost += part.get('attacks' if focus == 'timing' else 'movement', 0)
         return piece.grade, cost, piece.title, piece.pk
 
     states = {s.piece_id: s for s in Progress.objects.defer('best_file').filter(user=user, role=role)}
     pieces = [p for p in Piece.objects.filter(active=True) if role in p.parts]
     library = [lesson(p, role, states.get(p.pk) or Progress(), day) for p in sorted(pieces, key=difficulty)]
+    insights.award_pieces(history, library)
     version = last.pk if last else 0
     queue = schedule(library, states, config, recent, evidence, focus, day > 1)
     if config.pk:
         version = f'{version}-{config.updated.isoformat()}'
     return dict(role=role, day=today.isoformat(), note=config.note,
                 archive=history.filter(piece=None).exists(),
-                weak=focus,
+                weak=focus, levels=insights.LEVELS,
                 calendar=calendar, milestones=insights.milestones(start, library), **evidence,
                 version=version, averages=averages, tasks=queue, library=library,
                 history=[dict(task=a.task, result=a.result, score=a.score,
@@ -169,13 +170,13 @@ def record(user, role, task, result, *, advance=True):
     if state.review_day and state.review_day > day:
         state.save(update_fields=['peak'])
         return attempt
-    passed = insights.passed(score, result)
-    if original and passed and score >= task['threshold']:
+    passed = score >= insights.PASS
+    if original and passed:
         state.passes += 1
         state.review_day = day + INTERVALS[min(state.passes-1, len(INTERVALS)-1)]
     elif not passed:
         recent = Attempt.objects.filter(user=user, role=role, created__date=timezone.localdate())
-        if score < 70 or insights.failures(list(recent.defer('take')[:3])) >= 3:
+        if score < 60 or insights.failures(list(recent.defer('take')[:3])) >= 3:
             state.tempo = max(50, state.tempo-10)
             part = state.piece.parts[role]
             worst = result['worst']
@@ -190,7 +191,7 @@ def record(user, role, task, result, *, advance=True):
         state.repair_bar = None
     elif task['whole']:
         state.tempo = min(100, state.tempo+10)
-    elif task['speed'] < 85 or score < 90 or task['stage'] == 'bridge':
+    elif task['speed'] < 85 or score < insights.MERIT or task['stage'] == 'bridge':
         state.tempo = min(100, state.tempo+15)
     else:
         sections = state.piece.parts[role]['sections']
