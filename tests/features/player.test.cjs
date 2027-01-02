@@ -22,3 +22,18 @@ test('the score cursor follows repeated sections and resets on loop and count-in
   const bars=[{i:0,bar:0,start:0},{i:1,bar:0,start:2},{i:0,bar:0,start:4}];
   for(const [time,index] of [[-2,0],[1,0],[2,1],[4,2],[5,2],[0,0]])assert.equal(locate(bars,time),bars[index]);
 });
+
+test('scrolling follows score time, including slow practice and backwards repeats',()=>{
+  const {scrollOffset}=require('../../frontend/components/player/position.js');
+  const first={top:0};
+  for(const duration of [4,8,16]){
+    const next={top:180,previous:first,from:duration,until:2*duration};
+    assert.equal(scrollOffset(first,duration/2),0);
+    assert.equal(scrollOffset(next,duration),0);
+    assert.equal(scrollOffset(next,1.5*duration),90);
+    assert.equal(scrollOffset(next,2*duration),180);
+    const repeat={top:0,previous:next,from:2*duration,until:3*duration};
+    assert.equal(scrollOffset(repeat,2.5*duration),90);
+    assert.equal(scrollOffset(repeat,3*duration),0);
+  }
+});

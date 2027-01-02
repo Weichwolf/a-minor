@@ -139,7 +139,7 @@ module.exports=async(browser,base)=>{
   await page.waitForFunction(()=>document.querySelector('.rep-section.current .scorewrap:nth-child(2).playing-row .svg')?.scrollLeft===0);
   assert(await page.evaluate(()=>{
     const row=document.querySelector('.playing-row'),panel=document.querySelector('#rep-scores');
-    return panel.scrollTop>0 && Math.abs(row.getBoundingClientRect().top-panel.getBoundingClientRect().top-12)<2
+    return panel.scrollTop>0 && row.getBoundingClientRect().top>=panel.getBoundingClientRect().top
       && !panel.querySelector('.current-bar');
   }));
   await page.setViewportSize({width:1920,height:1200});await page.waitForSelector('.rep-player [data-transport=listen]');
