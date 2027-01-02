@@ -9,7 +9,7 @@ export function createPlayer(root,language='de'){
   const position=trackPosition(panel);
   let timeline=[],time=0,active,layouts;
   function follow(){
-    if(timeline.length)position.follow(locate(timeline,time));
+    if(active&&timeline.length)position.follow(locate(timeline,time));
   }
   const views=createEvaluation(root,language,follow);
   function reset(){

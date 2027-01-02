@@ -98,6 +98,41 @@ class Lessons(TestCase):
         repair = self.state()['library'][0]
         self.assertEqual((repair['start'], repair['end']), (5, 7))
 
+    def test_short_ending_uses_previous_phrase_and_preserves_existing_progress(self):
+        part = self.piece.parts['keys']
+        part.update(bars=17, sections=[0, 4, 8, 12, 16], played=list(range(17)))
+        self.piece.save()
+        state = Progress.objects.create(user=self.a, role='keys', piece=self.piece, section=3, tempo=95)
+        def current():
+            return self.state()['tasks'][0]
+
+        for index in (3, 4):
+            state.section = index
+            state.save()
+            task = current()
+            self.assertEqual((task['start'], task['end'], task['total']), (12, 17, 4))
+        self.play()
+        self.assertEqual(current()['stage'], 'bridge')
+        self.play()
+        self.assertEqual((current()['start'], current()['end']), (8, 17))
+        self.play()
+        self.assertTrue(current()['whole'])
+        self.play(grade=42, interrupted=True)
+        self.assertTrue(current()['whole'])
+        self.assertEqual(current()['speed'], 80)
+        self.play(grade=50, worst=16)
+        self.assertEqual((current()['start'], current()['end']), (15, 17))
+
+    def test_transfer_returns_after_four_consecutive_attempts(self):
+        self.add_transfer()
+        for _ in range(2):
+            self.play()
+        self.play()
+        for _ in range(4):
+            self.assertEqual(self.state()['tasks'][0]['piece'], 'one')
+            self.play()
+        self.assertEqual(self.state()['tasks'][0]['block'], 'transfer')
+
     def test_daily_goal_includes_earlier_warmups_and_survives_optional_runs(self):
         task = dict(self.state()['tasks'][0], block='warmup')
         def run(start, **result):

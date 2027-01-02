@@ -105,6 +105,8 @@ def submit(request, role):
                 if type(data[field]) is not int or not low <= data[field] <= high:
                     raise ValueError(field)
                 result[field] = data[field]
+        if task['whole'] and data.get('interrupted') is True and result.get('grade', 100) < 70:
+            result['interrupted'] = True
         take = data.get('take')
         if take is not None:
             performance.validate_take(take)

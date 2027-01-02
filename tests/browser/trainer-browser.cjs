@@ -69,7 +69,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.waitForSelector('#play:enabled').catch(async e=>{console.error(await page.innerText('#notice'),errors);throw e;});
     await page.waitForSelector('#rep-scores .score .head');
     assert.equal(await page.locator('#rep-scores .score .staff').count(),10);
-    assert.equal(await page.locator('#rep-scores .current-bar').count(),1);
+    assert.equal(await page.locator('#rep-scores .current-bar').count(),0);
     assert.equal(await page.locator(".rep-mixer [data-mix]").count(),4);
     // Short viewports scroll the page instead of clipping the controls or score.
     await page.click('.lesson summary');
@@ -89,6 +89,24 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     }
     await page.setViewportSize({width:1280,height:800});
     await page.click('.lesson summary');
+    // A tall sidebar can stretch the score beyond the visible page.
+    const positions=await page.evaluate(async()=>{
+      const {trackPosition}=await import('/components/player/position.js');
+      const panel=document.querySelector('#rep-scores'),first=panel.querySelector('.scorewrap');
+      const rows=[first,...Array.from({length:4},()=>first.cloneNode(true))];
+      first.parentNode.append(...rows.slice(1));
+      const position=trackPosition(panel);
+      const offsets=[0,4,8,12,16,0].map(bar=>{
+        position.follow({i:0,bar});
+        const rect=rows[bar/4].getBoundingClientRect();
+        return Math.abs(rect.top-panel.getBoundingClientRect().top-12)<2 &&
+          rect.top>=0 && rect.bottom<=innerHeight && !panel.querySelector('.current-bar');
+      });
+      position.clear();
+      rows.slice(1).forEach(row=>row.remove());
+      return offsets;
+    });
+    assert.deepEqual(positions,Array(6).fill(true));
     await page.evaluate(()=>document.documentElement.requestFullscreen());
     await page.locator('nav.top').waitFor({state:'hidden'});
     assert(await page.isVisible('#play'));

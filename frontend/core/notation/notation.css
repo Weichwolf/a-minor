@@ -16,8 +16,8 @@
   .sheet details{font-size:13px;margin-top:4px}
   .sheet summary{cursor:pointer;font-weight:600}
   .sheet #rep-scores{overflow:auto;padding:12px 3%;flex:1;scrollbar-width:thin}
+  .sheet #rep-scores::after{content:"";display:block;height:var(--score-tail,0)}
   .sheet .scorewrap{padding:12px 0;position:relative}
-  .sheet .playing-row:before{content:"";position:absolute;left:-2%;width:4px;top:10%;bottom:10%;background:black;border-radius:2px}
   .sheet svg.score{width:100%;min-width:630px;height:auto;filter:grayscale(1) contrast(5)}
   @media(max-width:800px){
     .sheet header{padding:8px 3%}
@@ -25,4 +25,3 @@
     .sheet svg.score{min-width:690px}
   }
 }
-.current-bar{stroke:black;stroke-width:2px}

@@ -10,12 +10,16 @@ INTERVALS = (1, 3, 7, 14, 30, 60, 90)
 def lesson(piece, role, state, day):
     part = piece.parts[role]
     sections = part['sections']
-    index = state.section
-    whole = index >= len(sections)
+    # Keep stored section indices stable when folding a short ending into its neighbour.
+    whole = state.section >= len(sections)
+    tail = (len(sections) > 1 and sections[-1] == sections[-2]+4
+            and part['bars']-sections[-1] <= 2)
+    total = len(sections)-int(tail)
+    index = total if whole else min(state.section, total-1)
     start = 0 if whole else sections[index]
-    end = part['bars'] if whole else min(start+4, part['bars'])
+    end = part['bars'] if whole or (tail and index == total-1) else min(start+4, part['bars'])
     stage = 'whole' if whole else 'passage'
-    if state.bridge and not whole:
+    if state.bridge and not whole and index == state.section:
         # Practise the two bars on either side of the change, then play both phrases.
         start -= 4
         stage = 'pair'
@@ -34,7 +38,7 @@ def lesson(piece, role, state, day):
                 start=start, end=end, stage=stage, best=state.best_score, whole=whole,
                 speed=state.tempo, pdf=bool(part['pdf']), peak=state.peak,
                 passes=state.passes, secure=state.passes >= 3 and state.peak >= 98,
-                section=index, total=len(sections), threshold=98 if piece.grade == 5 else 95,
+                section=index, total=total, threshold=98 if piece.grade == 5 else 95,
                 due=max(0, state.review_day-day) if state.review_day is not None else None)
 
 
@@ -89,13 +93,15 @@ def schedule(library, states, config, recent, evidence, focus, returning):
     last = recent[0] if evidence['done'] else None
     vary = goal['confirmed'] or evidence['failures'] >= 3 or (
         last and last.piece_id == base['piece'] and (last.score < 70 or last.task.get('whole')))
+    streak = recent[:min(4, evidence['done'])]
+    change = len(streak) == 4 and all(a.piece_id == base['piece'] for a in streak)
     if pin:
         primary = 'study'
     elif 'warmup' in tasks:
         primary = 'warmup'
     elif due and not used.get('review'):
         primary = 'review'
-    elif vary and 'transfer' in tasks and not used.get('transfer'):
+    elif 'transfer' in tasks and (change or (vary and not used.get('transfer'))):
         primary = 'transfer'
     elif whole and (base['whole'] or goal['complete']):
         primary = 'full'
@@ -153,7 +159,7 @@ def record(user, role, task, result, *, advance=True):
     attempt = Attempt.objects.create(user=user, role=role, piece_id=task['piece'],
                                      task=task, result=result, score=score)
     # A retry of an earlier assignment counts toward daily goals, not the next lesson.
-    if not advance:
+    if not advance or result.get('interrupted'):
         return attempt
     state, _ = Progress.objects.get_or_create(user=user, piece_id=task['piece'], role=role)
     day = Attempt.objects.filter(user=user, role=role).dates('created', 'day').count()
@@ -188,12 +194,15 @@ def record(user, role, task, result, *, advance=True):
         state.tempo = min(100, state.tempo+15)
     else:
         sections = state.piece.parts[role]['sections']
-        if not state.bridge and state.section and sections[state.section]-sections[state.section-1] == 4:
+        index = task['section']
+        if not state.bridge and index and sections[index]-sections[index-1] == 4:
+            state.section = index
             state.bridge = True
             state.tempo = 80
         else:
             state.bridge = False
-            state.section += 1
-            state.tempo = 80 if state.section == task['total'] else 70
+            finished = index+1 == task['total']
+            state.section = len(sections) if finished else index+1
+            state.tempo = 80 if finished else 70
     state.save()
     return attempt
