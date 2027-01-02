@@ -139,11 +139,14 @@ def plan(user, role, config=None):
         return piece.grade, cost, piece.title, piece.pk
 
     states = {s.piece_id: s for s in Progress.objects.defer('best_file').filter(user=user, role=role)}
-    pieces = [p for p in Piece.objects.filter(active=True) if role in p.parts]
-    library = [lesson(p, role, states.get(p.pk) or Progress(), day) for p in sorted(pieces, key=difficulty)]
+    pieces = sorted((p for p in Piece.objects.filter(active=True) if role in p.parts), key=difficulty)
+    library = [lesson(p, role, states.get(p.pk) or Progress(), day) for p in pieces]
     insights.award_pieces(history, library)
     version = last.pk if last else 0
     queue = schedule(library, states, config, recent, evidence, focus, day > 1)
+    for task, piece in zip(library, pieces):
+        task['fullPiece'] = dict(start=0, end=piece.parts[role]['bars'], speed=100,
+                               whole=True, stage='whole', block='full', fullRun=True)
     if config.pk:
         version = f'{version}-{config.updated.isoformat()}'
     return dict(role=role, day=today.isoformat(), note=config.note,
@@ -172,8 +175,14 @@ def record(user, role, task, result, *, advance=True):
         return attempt
     passed = score >= insights.PASS
     if original and passed:
+        state.section = len(state.piece.parts[role]['sections'])
+        state.tempo = 100
+        state.bridge = False
+        state.repair_bar = None
         state.passes += 1
         state.review_day = day + INTERVALS[min(state.passes-1, len(INTERVALS)-1)]
+    elif task.get('fullRun'):
+        return attempt
     elif not passed:
         recent = Attempt.objects.filter(user=user, role=role, created__date=timezone.localdate())
         if score < 60 or insights.failures(list(recent.defer('take')[:3])) >= 3:

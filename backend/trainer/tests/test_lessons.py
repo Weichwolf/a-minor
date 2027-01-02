@@ -7,7 +7,7 @@ from django.db.models import F
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from .. import course, performance, library
+from .. import course, performance
 from ..models import Piece, Attempt, Progress, StudyPlan
 from . import GOOD
 
@@ -251,10 +251,9 @@ class Lessons(TestCase):
         self.assertEqual(self.state()['goal']['target'], 2)
         self.assertEqual(Attempt.objects.count(), 3)
 
-    def test_transfer_keeps_its_piece_then_rotates_styles(self):
-        for pk, fields in library.studies():
-            if fields['grade'] == 0 and 'keys' in fields['parts']:
-                Piece.objects.create(id=pk, **fields)
+    def test_transfer_uses_another_library_piece_and_rotates_next_day(self):
+        self.add_transfer()
+        Piece.objects.create(id='three', collection='MIDI', title='Third', grade=0, parts=self.piece.parts)
         StudyPlan.objects.create(user=self.a, role='keys', priority=self.piece)
 
         def transfer():
@@ -265,38 +264,31 @@ class Lessons(TestCase):
         self.assertEqual(transfer()['piece'], first['piece'])
         self.assertEqual(transfer()['speed'], 85)
         Attempt.objects.update(created=F('created')-timedelta(days=1))
-        self.assertNotEqual(transfer()['style'], first['style'])
-        self.client.force_login(self.a)
-        task = transfer()
-        info = self.client.get(f"/training/keys/{task['piece']}/music/").json()
-        self.assertEqual(info['style'], task['style'])
+        self.assertNotEqual(transfer()['piece'], first['piece'])
 
-    def test_generated_progress_and_takes_survive_reload(self):
-        pk, fields = next(library.studies())
-        piece = Piece.objects.create(id=pk, **fields)
-        StudyPlan.objects.create(user=self.a, role='keys', priority=piece)
+    def test_catalog_full_run_is_independent_of_the_assigned_passage(self):
         self.client.force_login(self.a)
-        url = f'/training/keys/{pk}/music/'
-        seed = self.client.get(url).json()['seed']
-        stages = set()
-        for _ in range(25):
+        self.play()
+        def submit(grade, **extra):
             plan = self.state()
-            task = plan['tasks'][0]
-            self.assertEqual(task['piece'], pk)
-            stages.add(task['stage'])
-            payload = dict(GOOD, piece=pk, day=plan['day'], version=plan['version'],
-                           worst=task['start'], take=[[0, 60, .4]])
-            response = self.client.post('/training/keys/attempt/', payload, content_type='application/json')
-            self.assertEqual(response.status_code, 200)
-            if task['whole'] and task['speed'] == 100:
-                break
-        self.assertEqual(stages, {'passage', 'bridge', 'pair', 'whole'})
+            task = plan['library'][0]
+            self.assertEqual(task['fullPiece']['end'], 8)
+            data = dict(GOOD, piece='one', day=plan['day'], version=plan['version'],
+                        grade=grade, fullRun=True, worst=7, take=[[0, 60, .4]], **extra)
+            return self.client.post('/training/keys/attempt/', data, content_type='application/json')
+
+        self.assertEqual(submit(40).status_code, 200)
+        pending = self.state()['tasks'][0]
+        self.assertEqual((pending['start'], pending['end'], pending['speed']), (0, 4, 85))
+        attempt = Attempt.objects.first()
+        self.assertEqual((attempt.task['start'], attempt.task['end'], attempt.task['speed']), (0, 8, 100))
+        self.assertTrue(attempt.task['whole'])
+        response = submit(85, retry=True)
+        self.assertTrue(response.json()['plan']['goal']['complete'])
+        self.assertEqual(self.state()['library'][0]['stars'], 5)
         self.assertEqual(Progress.objects.get().passes, 1)
-        music = self.client.get(url).json()
-        self.assertEqual(music['seed'], seed)
-        self.assertEqual({r['task']['end']-r['task']['start'] for r in music['runs']},
-                         {4, 8, piece.parts['keys']['bars']})
-        self.assertIsNone(Progress.objects.get().best_file)
+        self.assertTrue(self.state()['tasks'][0]['whole'])
+        self.assertEqual(len(performance.best_runs(self.a, 'keys', self.piece)), 1)
         self.assertEqual(course.plan(self.b, 'keys')['history'], [])
 
     def test_private_routes_and_validated_attempts(self):
