@@ -3,24 +3,6 @@ import Notation from './notation.js';
 import Generator from '../generator/generator.js';
 import PracticeRhythm from '../generator/rhythm.js';
 
-// Shared four-bar engraving and playback positioning for practice and training.
-function follow(panel,row,bar){
-  // Leave room for the last system to reach the same reading position.
-  const first=panel.querySelector('.scorewrap');
-  const top=row.getBoundingClientRect().top-first.getBoundingClientRect().top;
-  panel.style.setProperty('--score-tail',Math.max(0,panel.clientHeight-row.offsetHeight)+'px');
-  panel.scrollTop=top;
-  const box=row.getBoundingClientRect();
-  if(box.top<0||box.bottom>window.innerHeight)
-    window.scrollBy(0,box.top-12);
-  // On narrow screens follow the barlines of the engraved system.
-  const strip=row.firstElementChild;
-  if(strip.scrollWidth>strip.clientWidth){
-    const lines=strip.querySelectorAll('line.bar'),local=bar%4;
-    const x=local?lines[local-1].getBoundingClientRect().left-strip.getBoundingClientRect().left+strip.scrollLeft:0;
-    strip.scrollLeft=Math.max(0,x-16);
-  }
-}
 function fitScore(svg) {
   const music=document.createElementNS('http://www.w3.org/2000/svg','g');
   let labelBottom=0;
@@ -69,4 +51,4 @@ function render(target,sections,instrument,piece){
   for(const {svg,sc} of layouts)Notation.render(svg,{...sc,justifyWidth});
   for(const svg of target.querySelectorAll('svg.score'))fitScore(svg);
 }
-export default {render,follow};
+export default {render};

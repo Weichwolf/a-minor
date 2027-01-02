@@ -9,7 +9,10 @@ export function createPlayer(root,language='de'){
   const position=trackPosition(panel);
   let timeline=[],time=0,active,layouts;
   function follow(){
-    if(active&&timeline.length)position.follow(locate(timeline,time));
+    if(!active||!timeline.length)return;
+    const bar=locate(timeline,time);
+    position.follow(timeline,bar,time);
+    return bar;
   }
   const views=createEvaluation(root,language,follow);
   function reset(){
@@ -67,8 +70,8 @@ export function createPlayer(root,language='de'){
       await Session.play({...options,...mixer.start(listen),
         onTick(t,count){
           time=Math.max(0,t)/(options.rate??1);
-          follow();
-          onTick?.(t,count,locate(bars,time));
+          const bar=follow();
+          onTick?.(t,count,bar);
         },
         onPass(result){report(result);onPass?.(result);},
         onEnd(error,result){

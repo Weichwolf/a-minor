@@ -101,17 +101,27 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
       const rows=[first,...Array.from({length:4},()=>first.cloneNode(true))];
       first.parentNode.append(...rows.slice(1));
       const position=trackPosition(panel);
-      const offsets=[0,4,8,12,16,0].map(bar=>{
-        position.follow({i:0,bar});
-        const rect=rows[bar/4].getBoundingClientRect();
-        return Math.abs(rect.top-panel.getBoundingClientRect().top-12)<2 &&
-          rect.top>=0 && rect.bottom<=innerHeight && !panel.querySelector('.current-bar');
-      });
+      const bars=Array.from({length:20},(_,bar)=>({i:0,bar,start:bar*2,end:bar*2+2}));
+      const offsets=[];
+      for(let tick=0;tick<=40*20;tick++){
+        const time=tick/20;
+        position.follow(bars,bars[Math.min(19,Math.floor(time/2))],time);
+        offsets.push(panel.scrollTop);
+      }
+      const top=rows[4].getBoundingClientRect().top-panel.getBoundingClientRect().top;
+      position.follow(bars,bars[0],0);
+      const reset=panel.scrollTop;
       position.clear();
       rows.slice(1).forEach(row=>row.remove());
-      return offsets;
+      return {offsets,top,reset,rowHeight:first.offsetHeight};
     });
-    assert.deepEqual(positions,Array(6).fill(true));
+    assert(Math.abs(positions.top-12)<2);
+    assert.equal(positions.reset,0);
+    assert.equal(positions.offsets[100],0);
+    assert(positions.offsets[320]>0);
+    const deltas=positions.offsets.slice(1).map((v,i)=>v-positions.offsets[i]);
+    assert(Math.min(...deltas)>=0 && Math.max(...deltas)<=Math.ceil(positions.rowHeight*1.5/40));
+    assert.equal(await page.locator('#rep-scores .current-bar').count(),0);
     await page.evaluate(()=>document.documentElement.requestFullscreen());
     await page.locator('nav.top').waitFor({state:'hidden'});
     assert(await page.isVisible('#play'));
