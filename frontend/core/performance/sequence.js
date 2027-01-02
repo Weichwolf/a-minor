@@ -30,7 +30,7 @@ export function prepare(music,task,role,listen){
     events.push({tick,data:[144|ch,p,v],order:2},
       {tick:Math.max(tick+1,Math.round((t+d)*480)),data:[128|ch,p,0],order:1});
   }
-  Midi.bandSetup(events);
+  Midi.bandSetup(events,{},music.parts);
   Midi.clicks(events,count,pulse);
   for(const [name,rows] of Object.entries(music.parts)){
     const ch=Midi.channels[name];

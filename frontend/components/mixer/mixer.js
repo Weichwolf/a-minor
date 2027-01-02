@@ -26,10 +26,11 @@ export function createMixer(instrument, {arrangement='band', guided=false}={}) {
     Soundfont.mix(effectiveLevels());
     AudioSettings.saveMix(instrument,guided?guide:saved.guide,levels);
   }
-  function bind(root,title,stop){
+  function bind(root,title,stop,parts){
     const panel=root.querySelector('.rep-mixer');
     panel.replaceChildren();
-    for(const [role,ch] of Object.entries(Midi.channels)){
+    for(const role of Midi.bandRoles(parts)){
+      const ch=Midi.channels[role];
       const label=document.createElement('label');
       const input=document.createElement('input');
       input.type='range';

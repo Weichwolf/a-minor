@@ -25,6 +25,14 @@ test('guitar measures onsets and fundamental frequencies without mistaking silen
     assert.equal(hits.length,1);assert.equal(hits[0].p,45);assert(Math.abs(hits[0].t)<.02);
   }
 });
+test('a duet only sets up the two parts in the score',()=>{
+  const parts={keys:[[0,60,90,1]],guitar:[[0,52,80,1]],bass:[],drums:[]};
+  const {bytes}=prepare({parts,bars:[0,2],beats:[4]},{start:0,end:1,speed:100},'keys',true);
+  const events=AM.midi.decode(bytes).events;
+  assert.deepEqual(events.filter(e=>e.data[0]>>4===12).map(e=>e.data[0]&15),[3,6]);
+  assert(events.every(e=>[3,6,AM.midi.practiceCountChannel].includes(e.data[0]&15)));
+});
+
 test('full arrangements silence only the learner and historical takes retain their focus',()=>{
   for(const grade of [0,1,2,3,4,5])for(const role of ['keys','guitar']){
     const skill=AM.practiceComposer.profiles[grade].skills[role][0];
@@ -149,7 +157,7 @@ test('connected guitar chords with equal level need a real change in the signal'
 });
 
 test('trainer keeps original backing velocities and uses the practice band controls',()=>{
-  const music={bars:[0,2],beats:[4],parts:{keys:[[0,60,90,.5]],guitar:[[0,45,93,.4]],drums:[[1,38,76,.1]]}};
+  const music={bars:[0,2],beats:[4],parts:{keys:[[0,60,90,.5]],guitar:[[0,45,93,.4]],bass:[[0,40,82,.5]],drums:[[1,38,76,.1]]}};
   const {bytes}=prepare(music,{start:0,end:1,speed:80},'guitar',false);
   const {events}=AM.midi.decode(bytes);
   const setup=[];

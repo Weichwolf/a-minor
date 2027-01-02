@@ -70,7 +70,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
     await page.waitForSelector('#rep-scores .score .head');
     assert.equal(await page.locator('#rep-scores .score .staff').count(),10);
     assert.equal(await page.locator('#rep-scores .current-bar').count(),0);
-    assert.equal(await page.locator(".rep-mixer [data-mix]").count(),4);
+    assert.equal(await page.locator(".rep-mixer [data-mix]").count(),1);
     // Short viewports scroll the page instead of clipping the controls or score.
     await page.click('.lesson summary');
     for(const [width,height] of [[1440,940],[1280,540],[1024,600],[820,450],[740,375],[390,844],[320,520]]){
